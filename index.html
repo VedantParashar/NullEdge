@@ -400,8 +400,8 @@ $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#nlNote'),ol
     // research packet for any set of tickers: trend, vol, headlines, earnings (cached across models)
     const research=async(tks,refs)=>{const ids={};for(const tk of tks)try{const id=await lookupId(tk);if(id)ids[tk]=id}catch(e){if(FATAL.includes(e.code))throw e}
       const need=tks.filter(tk=>ids[tk]&&!(S.hist[tk]?.length>40&&S.px[tk]?.d>=addDays(-3)));
-      if(need.length){const from=new Date();from.setDate(from.getDate()-120);const h=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:need.slice(0,10).map(tk=>ids[tk]),start_date:fmtD(from)}));
-        for(const tk of need){const x=h[ids[tk]];if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d}}}}
+      if(need.length)try{const from=new Date();from.setDate(from.getDate()-90);const h=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:need.slice(0,10).map(tk=>ids[tk]),start_date:fmtD(from)}));
+        for(const tk of need){const x=h[ids[tk]];if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d}}}}catch(e){if(FATAL.includes(e.code))throw e;log.push('price data failed for '+need.join(', ')+' ('+(e.message||e.code).slice(0,80)+')')}
       let earn=[];const eid=tks.map(tk=>ids[tk]).filter(Boolean);if(eid.length)try{earn=mdRows((r=>typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n'))(await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:eid,categories:['earnings-call'],start_date:today(),end_date:addDays(90)}}))).filter(x=>x.ticker)}catch(e){}
       const out=[];for(const tk of tks){if(!(S.hist[tk]?.length>5))continue;let n=[];try{n=(await loadNews(tk,today())).slice(0,4)}catch(e){if(FATAL.includes(e.code))throw e}
         const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=earn.find(x=>x.ticker===tk);
@@ -495,7 +495,7 @@ $('#ruleDraft').addEventListener('click',e=>{if(e.target.id==='ruleSave'){S.rule
 /* ---------- prices: Bigdata.com, typed, or pasted ---------- */
 function mcpMsg(e){return ({server_not_connected:'Bigdata.com isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect Bigdata.com in claude.ai Settings → Connectors, or type/paste prices.',
   not_in_manifest:'Bigdata.com isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:'Bigdata.com needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks Bigdata.com here. Type or paste prices.',
-  selection_required:'Choose which Bigdata.com connector to use when Claude asks.',server_unavailable:'Bigdata.com isn’t answering right now. Try again shortly.'})[e.code]||'Price refresh failed ('+(e.code||e.message)+'). Type or paste prices meanwhile.'}
+  selection_required:'Choose which Bigdata.com connector to use when Claude asks.',server_unavailable:'Bigdata.com isn’t answering right now. Try again shortly.'})[e.code]||(e.code==='tool_error'?'Bigdata.com refused a request: '+String(e.message||'').slice(0,160):'Bigdata.com request failed ('+(e.code||e.message)+').')}
 function parseHist(r){const txt=typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n'),hist={};let cur=null;
   for(const line of txt.split('\n')){const h=line.match(/^###\s+([A-Za-z0-9]{6})/);if(h){cur=h[1];hist[cur]=[];continue}
     const m=line.match(/^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);if(m&&cur)hist[cur].push({d:m[1],c:+m[5]})}return hist}
@@ -508,7 +508,7 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
   for(const tk of tks){if(fatal||S.ids[tk])continue;pxStat[tk]='looking up…';
     try{if(await lookupId(tk))pxStat[tk]='';else{pxStat[tk]='ticker not found on Bigdata.com';done++}}
     catch(e){if(FATAL.includes(e.code))fatal=e;else{pxStat[tk]='lookup failed, kept last price';fails++;done++}}}
-  const ok=tks.filter(tk=>S.ids[tk]),from=new Date();from.setDate(from.getDate()-20);const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0];if(early){const e=new Date(early+'T12:00');e.setDate(e.getDate()-3);if(e<from)from.setTime(e)}
+  const ok=tks.filter(tk=>S.ids[tk]),from=new Date();from.setDate(from.getDate()-20);const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0],floor=new Date();floor.setDate(floor.getDate()-90);if(early){const e=new Date(early+'T12:00');e.setDate(e.getDate()-3);if(e<from)from.setTime(Math.max(e,floor))}
   // one call per 10 tickers (the tool's limit); each batch renders as it lands, a failed batch keeps its last prices
   for(let i=0;i<ok.length&&!fatal;i+=10){const batch=ok.slice(i,i+10);
     try{const r=await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:batch.map(tk=>S.ids[tk]),start_date:fmtD(from)});
