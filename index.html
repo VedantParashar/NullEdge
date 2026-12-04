@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NullEdge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trader's scoreboard — terse, numeric, honest about losses and costs.
+   IDEA: the race board on a trading floor: every strategy in its own lane.
+   PICTURE: the leaderboard band — lanes of P&L for each strategy you pick.
+   COLOUR and TYPE: signal green band, ink, white; Space Grotesk numbers, Inter text.
+   LAYOUT: board, log a trade, prices, positions, strategies & costs, data; thumb bar on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f5ee);--mute:light-dark(#555a60,#9db3a7);--line:light-dark(#e3e7e5,#1d3328);--mist:light-dark(#eafaf2,#0d2117);--g:#00a862;--pos:light-dark(#007a47,#3ddc97);--neg:light-dark(#c2273d,#ff7a8a);--warn:light-dark(#8a5a00,#ffcf66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk",system-ui,sans-serif}h2{font-size:24px;line-height:1.1;margin:0 0 12px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1000px;margin:0 auto}.flat{padding-top:0}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+input,select,textarea{font:16px Inter,sans-serif;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{color:var(--mute);font-size:14px}
+.pos{color:var(--pos)}.negc{color:var(--neg)}.warn{color:var(--warn);font-size:14px}label{font-size:13px;color:var(--mute);display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.board{background:var(--g);color:#0b0b10}.board h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;text-wrap:balance}
+.board .sub{margin:6px 0 18px;font-size:17px}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #0b0b10;background:transparent;color:#0b0b10;font-size:14px}
+.chip[aria-pressed=true]{background:#0b0b10;color:#fff}
+.lane{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid rgba(11,11,16,.2)}
+.lane b{font-family:"Space Grotesk";font-size:17px}.lane small{display:block;font-size:13px;opacity:.85}
+.track{height:22px;position:relative}.bar{position:absolute;top:0;bottom:0;left:50%;background:#0b0b10;border-radius:4px;transition:width .4s}
+.bar.n{background:#fff;border:1.5px solid #0b0b10}.track::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1.5px dashed rgba(11,11,16,.5)}
+.lane .num{font-size:20px;font-weight:700;white-space:nowrap;text-align:right}
+@media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr) auto}.track{grid-column:1/-1;order:3}}
+</style>
+<section class="band board"><div class="wrap">
+  <p style="margin:0 0 6px;font:700 15px 'Space Grotesk',sans-serif;letter-spacing:.02em">NullEdge</p>
+  <h1 id="headline">Who's really winning?</h1>
+  <p class="sub">You, Claude, a coin flip, cash and simple rules, all trading the same paper money, after costs.</p>
+  <div class="chips" id="chips" aria-label="Strategies to compare"></div>
+  <div class="chips" id="metric" aria-label="Rank lanes by"></div>
+  <div id="lanes"></div>
+  <p class="note" style="color:#0b0b10" id="boardNote"></p>
+</div></section>
+
+<style>.card{background:var(--mist);border-radius:14px;padding:16px;margin-top:12px}
+.legs{display:grid;gap:8px;margin:10px 0}.leg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 44px;gap:6px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sum{font-size:15px;margin:8px 0;padding:10px;border-radius:10px;background:var(--bg)}
+@media(max-width:600px){.leg{grid-template-columns:repeat(3,minmax(0,1fr))}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<section class="band" id="log"><div class="wrap">
+  <h2>Log a trade in your own words</h2>
+  <textarea id="nl" placeholder="e.g. SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20"></textarea>
+  <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="manual">Fill in by hand</button><button class="ghost" id="askClaude">Ask Claude for its own trade</button></div>
+  <p class="note" id="nlNote">Nothing is saved until you check the preview. Every trade you save is copied by the comparison strategies.</p>
+  <div id="form" class="card" hidden>
+    <div id="fWarn"></div>
+    <div class="grid4">
+      <div><label for="fT">Ticker</label><input id="fT" autocapitalize="characters"></div>
+      <div><label for="fS">Stock price at entry</label><input id="fS" type="number" step="any" inputmode="decimal"></div>
+      <div><label for="fK">Total stake, € (all legs)</label><input id="fK" type="number" step="any" inputmode="decimal"></div>
+      <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option><option value="claude">Claude</option></select></div>
+    </div>
+    <div class="note" style="margin-top:8px">Legs: kind · side · strike · exact expiry date · premium per share · volatility % (optional; blank = implied from premium)</div>
+    <div class="legs" id="legs"></div>
+    <div class="row"><button class="ghost" id="addLeg">+ Leg</button></div>
+    <div class="sum" id="fSum"></div>
+    <label for="fTh">Why (thesis and exit plan)</label><textarea id="fTh"></textarea>
+    <div class="row" style="margin-top:8px"><button id="save">Save trade</button><button class="ghost" id="cancel">Cancel</button></div>
+  </div>
+</div></section>
+
+<style>.watch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.tk{background:var(--mist);border-radius:12px;padding:10px}.tk b{font-family:"Space Grotesk"}.tk input{margin-top:4px}</style>
+<section class="band flat"><div class="wrap">
+  <h2>Prices</h2>
+  <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh from Bigdata.com</button></div>
+  <div class="watch" id="watch"></div>
+  <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your Bigdata.com connector.</p>
+  <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
+</div></section>
+
+<style>.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--mist);margin-right:6px}
+.st{font-size:12px;font-weight:600;padding:1px 6px;border-radius:6px;border:1px solid currentColor}
+.tr .num{font-size:19px;font-weight:700;text-align:right;white-space:nowrap}.tr .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tr .acts button{min-height:36px;font-size:13px;padding:0 10px}.tr .acts input{width:90px;min-height:36px;font-size:14px}.why{font-size:14px;color:var(--mute)}</style>
+<section class="band flat"><div class="wrap">
+  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Positions</h2>
+    <select id="filt" style="max-width:220px" aria-label="Show trades from"></select></div>
+  <p class="note"><span class="st">Realized</span> closed, exact entry and exit · <span class="st">Marked</span> open, valued now (est.) · <span class="st">Est. premium</span> entry price was estimated</p>
+  <div id="trades"></div>
+</div></section>
+
+<style>.strat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:600px){.cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<section class="band flat"><div class="wrap">
+  <h2>Strategies</h2>
+  <p class="note">All strategies keep trading in the background; the board buttons only change what you see.</p>
+  <div id="strats"></div>
+  <h3 style="margin:20px 0 6px">Costs and limits (applied to every lane equally)</h3>
+  <div class="cfg" id="cfg"></div>
+  <h3 style="margin:20px 0 6px">Make your own rule in words</h3>
+  <textarea id="ruleNl" placeholder="e.g. When any stock on my list drops 5% in a day, buy a call at the money expiring in 7 days for €20"></textarea>
+  <div class="row" style="margin-top:8px"><button id="ruleB">Translate rule</button></div>
+  <p class="note" id="ruleNote">You'll see a plain-English version and a dry run on today's prices before it can trade.</p>
+  <div id="ruleDraft" class="card" hidden></div>
+</div></section>
+
+<section class="band flat" id="data"><div class="wrap"><details id="dataD">
+  <summary style="cursor:pointer;min-height:44px;font-weight:600">Your data as JSON (export / import)</summary>
+  <p class="note" id="syncNote">Loading your saved data…</p>
+  <div class="row"><button class="ghost" id="copyJ">Copy JSON</button><button class="ghost" id="dlJ">Download .json</button><button class="ghost" id="copyC">Copy CSV of closed trades</button><button class="ghost" id="dlC">Download .csv</button></div>
+  <label for="json" style="margin-top:10px">Paste JSON to import</label>
+  <textarea id="json" style="min-height:140px;font:13px ui-monospace,monospace" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:8px"><button class="ghost" id="checkJ">Check pasted JSON</button></div>
+  <p class="note" id="importNote"></p>
+  <p class="note">Option values before expiry use Black-Scholes with the volatility implied by the entry premium (set "vol now" per ticker on the price cards). Paper trading only, not advice.</p>
+</details></div></section>
+
+<style>.thumb{display:none}@media(max-width:600px){body{padding-bottom:72px}.thumb{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:5}.thumb button{flex:1}}</style>
+<nav class="thumb" aria-label="Quick actions"><button data-go="log">Log trade</button><button class="ghost" data-go="refresh">Refresh</button><button class="ghost" data-go="data">JSON</button></nav>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>fmtD(new Date());
+const addDays=n=>{const d=new Date();d.setDate(d.getDate()+n);return fmtD(d)};
+const nextFri=s=>{const d=new Date(s+'T12:00');while(d.getDay()!==5)d.setDate(d.getDate()+1);return fmtD(d)};
+const dow=s=>new Date(s+'T12:00').toLocaleDateString('en',{weekday:'long'});
+// shortcut: expiry taken as 22:00 Berlin (US close); no holidays, dividends or interest in option prices
+const expAt=exp=>new Date(exp+'T22:00:00').getTime();
+// min one trading hour before the close, so 0DTE theta/gamma can't blow up attribution
+const yrsAt=(exp,at=Date.now())=>{const y=(expAt(exp)-at)/31557600000;return y<=0?0:Math.max(y,1/(252*6.5))};
+const eur=v=>v==null||isNaN(v)?'—':(v<0?'−':'+')+'€'+Math.abs(v).toFixed(2);
+const uid=()=>Math.random().toString(36).slice(2,10);
+const use=n=>window.claude?claude.use(n).catch(()=>null):Promise.resolve(null);
+const BX='Bigdata.com';
+
+/* ---------- option maths ---------- */
+const isOpt=l=>l.kind==='call'||l.kind==='put';
+const num=v=>v===null||v===''||v===undefined||!Number.isFinite(+v)?null:+v;
+const N=x=>{const t=1/(1+.2316419*Math.abs(x)),d=.3989423*Math.exp(-x*x/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>0?1-p:p};
+function bs(kind,S,K,T,v){if(kind==='stock')return S;if(kind==='cash')return 0;const intr=kind==='call'?Math.max(S-K,0):Math.max(K-S,0);if(T<=0||v<=0)return intr;
+  const d1=(Math.log(S/K)+v*v*T/2)/(v*Math.sqrt(T)),d2=d1-v*Math.sqrt(T);return kind==='call'?S*N(d1)-K*N(d2):K*N(-d2)-S*N(-d1)}
+const intrinsic=(kind,S,K)=>kind==='call'?Math.max(S-K,0):kind==='put'?Math.max(K-S,0):0;
+// bisection between a 5% floor and 300% ceiling; premium below intrinsic (bid/ask noise) gets the default and a flag
+function impliedVol(kind,p,S,K,T){if(kind==='stock'||kind==='cash'||T<=0||!(p>0)||p<intrinsic(kind,S,K))return .5;let lo=.05,hi=3;
+  if(p<=bs(kind,S,K,T,lo))return lo;if(p>=bs(kind,S,K,T,hi))return hi;for(let i=0;i<60;i++){const m=(lo+hi)/2;bs(kind,S,K,T,m)>p?hi=m:lo=m}return (lo+hi)/2}
+const ivN=(l,t)=>(t&&!t.closed&&S.volNow?.[t.ticker])||l.ivNow||l.iv;
+const atm=S=>S>=200?Math.round(S/5)*5:S>=50?Math.round(S):Math.round(S*2)/2;
+const mkLeg=(kind,side,K,exp,S,v)=>kind==='stock'?{kind,side,K:0,exp,prem:S,iv:0}:kind==='cash'?{kind,side:1,K:0,exp,prem:0,iv:0}:{kind,side,K,exp,prem:+bs(kind,S,K,yrsAt(exp),v).toFixed(2),iv:v,est:true};
+console.assert(Math.abs(bs('call',100,100,.5,.4)-bs('put',100,100,.5,.4))<1e-6,'put-call parity');
+console.assert(Math.abs(bs('put',89.66,90,.02,impliedVol('put',7.42,89.66,90,.02))-7.42)<.01,'iv roundtrip');
+console.assert(nextFri('2026-12-07')==='2026-12-11'&&nextFri('2026-12-11')==='2026-12-11','next friday');
+
+/* ---------- state ---------- */
+const BUILT={me:['You','Your own trades.'],claude:['Claude','Trades Claude picks when you ask it.'],
+  random:['Coin flip','Same ticker, expiry and stake as your trade, but a random call or put at the money.'],
+  cash:['Cash','Stays out and earns the cash rate below on the same stake for the same time.'],
+  hold:['Just own the stock','Puts the stake into shares until your expiry.'],
+  straddle:['Straddle','A call plus a put at the money; the stake is the total for both legs.'],
+  fade:['Do the opposite','Bets the other direction to yours, at the money.'],
+  momentum:['Momentum','Follows the stock’s last daily move: up day buys a call, down day buys a put.'],
+  fadeMove:['Fade the move','Bets against the last daily move: up day buys a put, down day buys a call.'],
+  stops:['Your trade with exits','Your exact trade, closed at the take-profit or stop below instead of held to expiry.'],
+  house:['The house','Sells the options you bought. Stake = Reg-T style margin (house margin % of the stock − out-of-the-money amount + premium, floor 10%). Wins when you lose; a short call can lose without limit.']};
+const blank={version:2,trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','claude','random','cash'],fired:[],lastFire:{},stake:20,
+  cfg:{slip:2,fee:0,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'net',volNow:{},names:{},updatedAt:0};
+let S=JSON.parse(JSON.stringify(blank));
+const CFG={slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
+const srcName=s=>s==='house'?`The house (~${S.cfg.margin}% margin)`:BUILT[s]?.[0]||S.rules.find(r=>'r:'+r.id===s)?.name||'Old rule';
+const px=t=>S.px[t]?.c;
+const tOpen=t=>t.openedAt||new Date(t.opened+'T15:30').getTime();
+const net=t=>t.legs.reduce((a,l)=>a+l.side*l.prem,0);
+// shortcut: Reg-T style margin per short leg; long legs inside a credit trade get no offset; brokers differ
+const marginPS=t=>t.legs.reduce((a,l)=>l.side>0?a:a+(l.kind==='stock'?.5*t.S0:isOpt(l)?Math.max(S.cfg.margin/100*t.S0-(l.kind==='call'?Math.max(l.K-t.S0,0):Math.max(t.S0-l.K,0))+l.prem,.1*t.S0+l.prem):0),0);
+const units=t=>{const n=net(t);return n>0?t.stake/n:t.stake/Math.max(marginPS(t),.01*t.S0)};
+// worst case at expiry over stock 0..3x entry; uncovered short calls mean no limit
+function maxLoss(t){const c=t.legs.reduce((a,l)=>a+(l.kind==='call'?l.side:l.kind==='stock'?l.side:0),0);if(c<0)return Infinity;let worst=Infinity;
+  for(let i=0;i<=300;i++){const x=t.S0*i/100;worst=Math.min(worst,t.legs.reduce((a,l)=>a+l.side*bs(l.kind,x,l.K,0,0),0))}return units(t)*(net(t)-worst)}
+const valAt=(t,Sx,at)=>t.legs.reduce((a,l)=>a+l.side*bs(l.kind,Sx,l.K,yrsAt(l.exp,at),ivN(l,t)),0);
+function pl(t){
+  if(t.src==='cash'){const end=t.closed?.at??Math.min(Date.now(),expAt(t.legs[0].exp));return {net:t.stake*S.cfg.cash/100*Math.max(0,end-tOpen(t))/31557600000,state:t.closed?'Realized':'Marked'}}
+  const S1=t.closed?(t.closed.S??null):px(t.ticker);if(!t.closed&&S1==null)return null;
+  const u=units(t),V=t.closed?t.closed.V:valAt(t,S1),slip=S.cfg.slip/100,opt=t.legs.filter(isOpt);
+  const exitSlip=t.closed?.auto||S1==null?0:u*opt.reduce((a,l)=>a+bs(l.kind,S1,l.K,yrsAt(l.exp,t.closed?.at),ivN(l,t)),0)*slip;
+  const costs=u*opt.reduce((a,l)=>a+l.prem,0)*slip+exitSlip+S.cfg.fee*t.legs.length*(t.closed?.auto?1:2);
+  return {net:u*(V-net(t))-costs,costs,state:t.closed?(t.legs.some(l=>l.est)?'Est. premium':'Realized'):'Marked'}}
+// where the move came from: stock price, time decay, volatility change (per trade, before costs)
+function attrib(t){const S1=t.closed?t.closed.S:px(t.ticker);if(S1==null||t.src==='cash')return null;const at=t.closed?.at??Date.now(),u=units(t),T0=tOpen(t);let p=0,ti=0,vo=0;
+  for(const l of t.legs){const a=bs(l.kind,t.S0,l.K,yrsAt(l.exp,T0),l.iv),b=bs(l.kind,S1,l.K,yrsAt(l.exp,T0),l.iv),c=bs(l.kind,S1,l.K,yrsAt(l.exp,at),l.iv),d=bs(l.kind,S1,l.K,yrsAt(l.exp,at),ivN(l,t));
+    p+=l.side*(b-a);ti+=l.side*(c-b);vo+=l.side*(d-c)}return {p:u*p,t:u*ti,v:u*vo,S1}}
+
+/* ---------- storage: one JSON doc per person, in their private space ---------- */
+let docRef=null,loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
+const exportObj=()=>({app:'nulledge',version:2,exportedAt:new Date().toISOString(),data:S});
+let dirty=false;
+function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;const json=JSON.stringify(S);try{localStorage.setItem('nulledge',json)}catch(e){}
+  if(docRef)saving=saving.then(()=>docRef.set({json,at:S.updatedAt})).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'})}
+function save(){if(!loaded)return;S.updatedAt=Date.now();dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,700)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush()});
+const ours=o=>o&&(o.app==='nulledge'||o.app==='paper-desk');
+function validate(o){const d=ours(o)?o.data:o;
+  if(!d||!Array.isArray(d.trades))throw new Error('no "trades" list found.');
+  d.trades.forEach((t,i)=>{if(!t||typeof t.ticker!=='string'||!Array.isArray(t.legs)||!t.legs.length||!(t.S0>0)||!(t.stake>0))throw new Error('trade '+(i+1)+' is missing ticker, legs, stock price or stake.')});
+  (d.rules||[]).forEach((r,i)=>{if(!r||!r.id||!r.trigger||!['each_trade','daily_move'].includes(r.trigger.type)||!Array.isArray(r.legs))throw new Error('rule '+(i+1)+' is malformed.')});
+  return {d,meta:ours(o)?o:null}}
+const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,...d.cfg}}};
+(async()=>{
+  for(const b of ['#save','#parse','#askClaude','#ruleB','#refresh'])$(b).disabled=true;
+  try{const l=localStorage.getItem('nulledge')||localStorage.getItem('paperdesk');if(l)adopt(validate(JSON.parse(l)).d)}catch(e){}
+  const db=await use('db'),u=await use('user'),id=u&&await u.id();
+  if(db&&id){docRef=db.doc('data/users/'+id+'/state');const t=setTimeout(()=>$('#syncNote').textContent='Your saved data can’t be reached yet; showing this device’s copy.',10000);
+    try{const s=await Promise.race([docRef.get(),new Promise((_,no)=>setTimeout(()=>no({code:'timeout'}),10000))]);clearTimeout(t);
+      // keep whichever copy changed last (a phone that synced vs this device's offline edits)
+      if(s.exists){const r=validate(JSON.parse(s.data().json)).d;if((r.updatedAt||0)>=(S.updatedAt||0))adopt(r);else dirty=true}
+      $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.'}
+    catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
+  else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
+  loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
+  autoClose();render();if(dirty)flush();
+})();
+let sample=null,mcp=null;
+use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
+use('mcp').then(m=>{mcp=m;if(m&&loaded)$('#refresh').disabled=false;if(!m){$('#refresh').disabled=true;$('#pxNote').textContent='Live prices need this page opened in Claude with Bigdata.com connected. Type or paste prices meanwhile.'}});
+use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true});
+
+/* ---------- comparison strategies ---------- */
+function shadows(t){
+  const S0=t.S0,opt=t.legs.filter(isOpt),exp=(opt[0]||t.legs[0]).exp,v=opt.length?opt.reduce((a,l)=>a+l.iv,0)/opt.length:neutralVol(t.ticker),K=atm(S0);
+  const dir=t.legs.reduce((a,l)=>a+l.side*(l.kind==='put'?-1:1),0),p=S.px[t.ticker],mv=p?.prev&&!p.manual?Math.sign(p.c-p.prev):0;
+  const mk=(src,legs,stake=t.stake)=>({id:uid(),src,ticker:t.ticker,S0,stake,opened:t.opened,openedAt:t.openedAt,parent:t.id,legs});
+  const out=[mk('random',[mkLeg(Math.random()<.5?'call':'put',1,K,exp,S0,v)]),mk('cash',[mkLeg('cash',1,0,exp,S0,0)]),mk('hold',[mkLeg('stock',1,0,exp,S0,0)]),
+    mk('straddle',[mkLeg('call',1,K,exp,S0,v),mkLeg('put',1,K,exp,S0,v)]),mk('stops',t.legs.map(l=>({...l}))),mk('house',t.legs.map(l=>({...l,side:-l.side})))];
+  if(dir)out.push(mk('fade',[mkLeg(dir>0?'put':'call',1,K,exp,S0,v)]));
+  if(mv)out.push(mk('momentum',[mkLeg(mv>0?'call':'put',1,K,exp,S0,v)]),mk('fadeMove',[mkLeg(mv>0?'put':'call',1,K,exp,S0,v)]));
+  for(const r of S.rules)if(r.on&&r.trigger.type==='each_trade')out.push(mk('r:'+r.id,ruleLegs(r,S0,exp,v),r.stake||t.stake));
+  return out}
+// one vol for everyone who didn't pay a real premium: your latest implied vol on the ticker, else 20-day realised, else 50%
+function neutralVol(tk){const mine=S.trades.filter(t=>t.src==='me'&&t.ticker===tk).flatMap(t=>t.legs.filter(l=>isOpt(l)&&!l.est)).at(-1);if(mine)return mine.iv;
+  const h=S.hist[tk]||[];if(h.length<6)return .5;const r=h.slice(1).map((x,i)=>Math.log(x.c/h[i].c)),m=r.reduce((a,b)=>a+b,0)/r.length;
+  return Math.min(3,Math.max(.05,Math.sqrt(r.reduce((a,b)=>a+(b-m)**2,0)/(r.length-1)*252)))}
+const ruleLegs=(r,S0,exp,v)=>r.legs.map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*(g.strikePct||100)/100),g.days?nextFri(addDays(g.days)):exp,S0,v));
+function autoClose(){const d=today(),now=Date.now();for(const t of S.trades){if(t.closed)continue;
+  if(t.legs.every(l=>l.exp<d)){const exp=t.legs.reduce((a,l)=>l.exp>a?l.exp:a,''),h=S.hist[t.ticker]||[],row=h.length&&h.at(-1).d>=exp?[...h].reverse().find(x=>x.d<=exp):null;
+    const c=t.src==='cash'?t.S0:row?.c??(S.px[t.ticker]?.d===exp?px(t.ticker):null);
+    if(c!=null){t.closed={date:d,at:expAt(exp),S:c,V:valAt(t,c,expAt(exp)),auto:true,why:'expiry'};delete t.needsClose}else t.needsClose=true;continue}
+  if(t.src==='stops'){const r=pl(t);if(!r)continue;const pct=r.net/t.stake*100;
+    if(pct>=S.cfg.tp||pct<=-S.cfg.sl){const c=px(t.ticker);t.closed={date:d,at:now,S:c,V:valAt(t,c,now),why:pct>0?'take-profit':'stop'}}}}}
+// dry-run and live check share one function so the preview matches what will happen
+function fireCheck(r,tk){const p=S.px[tk];if(!p)return [false,'no price'];if(p.manual||!p.prev)return [false,'needs a refreshed daily close, not a typed price'];
+  if((Date.now()-new Date(p.d+'T22:00').getTime())/864e5>4)return [false,'price is stale ('+p.d+')'];
+  const chg=(p.c/p.prev-1)*100,hit=r.trigger.pct<0?chg<=r.trigger.pct:chg>=r.trigger.pct;
+  if(!hit)return [false,(chg>0?'+':'')+chg.toFixed(1)+'%'];
+  const last=S.lastFire[r.id+tk];if(last&&(Date.now()-new Date(last+'T12:00').getTime())/864e5<(S.cfg.cool))return [false,'cooling down since '+last];
+  if(S.fired.includes(r.id+tk+p.d))return [false,'already fired on '+p.d];
+  if(S.trades.filter(t=>t.src==='r:'+r.id&&!t.closed).length>=S.cfg.maxOpen)return [false,'max open trades reached'];
+  return [true,(chg>0?'+':'')+chg.toFixed(1)+'%']}
+function runRules(){for(const r of S.rules){if(!r.on||r.trigger.type!=='daily_move')continue;
+  for(const tk of (r.trigger.ticker==='*'?S.watch:[r.trigger.ticker])){const [go,why]=fireCheck(r,tk);if(!go)continue;const p=S.px[tk];
+    S.fired.push(r.id+tk+p.d);S.lastFire[r.id+tk]=today();
+    S.trades.push({id:uid(),src:'r:'+r.id,ticker:tk,S0:p.c,stake:r.stake||S.stake,opened:today(),openedAt:Date.now(),thesis:`Rule fired: ${tk} moved ${why}`,legs:ruleLegs(r,p.c,nextFri(addDays(7)),neutralVol(tk))})}}}
+
+/* ---------- render ---------- */
+function stats(){const m={};for(const t of S.trades){if(t.void)continue;const s=m[t.src]??={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0};s.n++;const r=pl(t);if(!r)continue;
+  s.stake+=t.stake;if(t.closed){s.closed++;s.real+=r.net;r.net>0?(s.wins++,s.gw+=r.net):s.gl-=r.net}else s.open+=r.net}return m}
+// value, baseline (bar grows away from it), label
+const METRIC={net:['Net €',x=>x.real+x.open,0,v=>eur(v)],ret:['Return %',x=>x.stake?(x.real+x.open)/x.stake*100:0,0,v=>(v>=0?'+':'')+v.toFixed(1)+'%'],
+  win:['Win rate',x=>x.closed?x.wins/x.closed*100:null,50,v=>v==null?'—':v.toFixed(0)+'%'],pf:['Profit factor',x=>x.closed?(x.gl?x.gw/x.gl:x.gw?99:null):null,1,v=>v==null?'—':v>=99?'∞':v.toFixed(2)]};
+let pxStat={};
+const shortD=d=>new Date(d+'T12:00').toLocaleDateString('en',{month:'short',day:'numeric'});
+const asOf=p=>!p?'no price':p.manual?'typed '+shortD(p.d):p.d<today()?'as of '+shortD(p.d)+' close':shortD(p.d)+' latest (live, not a close)';
+function render(){
+  const st=stats(),all=[...Object.keys(BUILT),...S.rules.map(r=>'r:'+r.id)];
+  $('#chips').innerHTML=all.map(s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${S.show.includes(s)}">${esc(srcName(s))}</button>`).join('');
+  $('#metric').innerHTML='<span style="align-self:center;font-size:14px">Rank by</span>'+Object.entries(METRIC).map(([k,[l]])=>`<button class="chip" data-m="${k}" aria-pressed="${S.metric===k}">${l}</button>`).join('');
+  const [ml,mf,base,fmt]=METRIC[S.metric]||METRIC.net,Z={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0},val=s=>mf(st[s]||Z);
+  const shown=S.show.filter(s=>all.includes(s)).sort((a,b)=>(val(b)??-1e9)-(val(a)??-1e9)),max=Math.max(1e-9,...shown.map(s=>Math.abs((val(s)??base)-base)));
+  $('#lanes').innerHTML=shown.map(s=>{const x=st[s]||Z,v=val(s),d=(v??base)-base,w=Math.abs(d)/max*50;
+    return `<div class="lane"><div><b>${esc(srcName(s))}</b><small>${x.n} trades${x.closed?` · ${Math.round(x.wins/x.closed*100)}% won`:''} · realized ${eur(x.real)} · open ${eur(x.open)}${x.stake?` · ${((x.real+x.open)/x.stake*100).toFixed(0)}%`:''}</small></div>
+    <div class="track"><div class="bar${d<0?' n':''}" style="width:${w}%;${d<0?`left:${50-w}%`:''}"></div></div><div class="num">${fmt(v)}</div></div>`}).join('');
+  const lead=shown.find(s=>st[s]?.n&&val(s)!=null);
+  $('#headline').textContent=lead?`${srcName(lead)} leads on ${ml.toLowerCase()}: ${fmt(val(lead))}`:"Who's really winning?";
+  const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
+  $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
+  $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
+    return `<div class="tk"><div class="row" style="justify-content:space-between"><b>${esc(tk)}</b><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span></div>
+    <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}</span>
+    <label style="margin-top:4px" for="vn_${esc(tk)}">Vol now % (blank = each trade's entry vol)</label><input id="vn_${esc(tk)}" type="number" min="1" step="1" inputmode="decimal" data-voln="${esc(tk)}" value="${S.volNow[tk]?Math.round(S.volNow[tk]*100):''}">${pxStat[tk]?`<div class="warn">${esc(pxStat[tk])}</div>`:''}</div>`}).join('')||'<p class="note">No tickers yet. Saving a trade adds its ticker here.</p>';
+  const f=$('#filt').value||'main',srcs=[...new Set(S.trades.map(t=>t.src))];
+  $('#filt').innerHTML=`<option value="main"${f==='main'?' selected':''}>Yours, Claude's and rules</option><option value="all"${f==='all'?' selected':''}>Everything</option>`+srcs.map(s=>`<option value="${esc(s)}"${s===f?' selected':''}>${esc(srcName(s))}</option>`).join('');
+  $('#trades').innerHTML=S.trades.filter(t=>f==='all'||t.src===f||(f==='main'&&!t.parent)).slice().reverse().map(row).join('')||'<p class="note">No trades yet. Describe one above, or ask Claude for its own pick.</p>';
+  $('#strats').innerHTML=Object.entries(BUILT).map(([k,[n,d]])=>`<div class="strat"><div><b>${n}</b><div class="note">${d}</div></div><button class="ghost" data-s="${k}" aria-pressed="${S.show.includes(k)}">${S.show.includes(k)?'On board':'Show'}</button></div>`).join('')+
+    S.rules.map(r=>`<div class="strat"><div><b>${esc(r.name)}</b><div class="note">${esc(ruleText(r))}${r.on?'':' · paused'}</div></div><div class="row"><button class="ghost" data-rt="${r.id}">${r.on?'Pause':'Resume'}</button><button class="ghost" data-rd="${r.id}">Delete</button></div></div>`).join('');
+  if(!$('#cfg').contains(document.activeElement))$('#cfg').innerHTML=Object.entries(CFG).map(([k,[l,s]])=>`<div><label for="c_${k}">${l}</label><input id="c_${k}" data-cfg="${k}" type="number" min="0" step="${s}" inputmode="decimal" value="${S.cfg[k]}"></div>`).join('');
+}
+function row(t){const r=pl(t),a=attrib(t),desc=t.legs.map(l=>l.kind==='cash'?'cash':`${l.side>0?'Long':'Short'} ${l.kind==='stock'?'shares':l.K+' '+l.kind}${l.est?' (est.)':''}`).join(' + ');
+  return `<div class="tr"${t.void?' style="opacity:.45"':''}><div>${t.void?'<span class="st">Voided, not counted</span> ':''}${t.needsClose?'<div class="warn">Expired: needs the expiry-day close. Refresh prices, or type that close and tap Close.</div>':''}<span class="tag">${esc(srcName(t.src))}</span><b>${esc(t.ticker)}</b> ${esc(desc)}
+  <div class="note">entry ${esc(t.opened)} · stock ${esc(t.S0)}${a?' → '+esc(+a.S1.toFixed(2)):''} · expires ${esc(t.legs[0].exp)} · stake €${esc(t.stake)}${t.closed?` · closed ${esc(t.closed.date)} (${esc(t.closed.why||'by hand')})`:''}</div>
+  ${net(t)<=0&&t.legs.some(isOpt)?`<div class="warn">Margin €${t.stake} · worst case at expiry: ${(()=>{const m=maxLoss(t);return m===Infinity?'unlimited loss (uncovered short call)':'−€'+m.toFixed(2)+' ('+(m/t.stake*100).toFixed(0)+'% of margin)'})()}</div>`:''}
+  ${a?`<div class="note">from stock price ${eur(a.p)} · time decay ${eur(a.t)} · volatility ${eur(a.v)}${r?.costs?` · costs ${eur(-r.costs)}`:''}</div>`:''}${t.thesis?`<div class="why">${esc(t.thesis)}</div>`:''}</div>
+  <div class="num ${r?.net<0?'negc':'pos'}">${eur(r?.net)}<div class="note">${r?`<span class="st">${r.state}</span> ${(r.net/t.stake*100).toFixed(0)}%`:'needs price'}</div></div>
+  <div class="acts">
+  ${t.closed&&(t.src==='me'||t.src==='claude'||t.src.startsWith('r:'))?`<select data-tag="${t.id}" aria-label="Post-mortem" style="width:auto;min-height:36px;font-size:14px"><option value="">Post-mortem…</option>${TAGS.map(x=>`<option${t.tag===x?' selected':''}>${x}</option>`).join('')}</select>`:''}
+  ${t.closed?'':`<button class="ghost" data-close="${t.id}">Close at current price</button>`}${t.void?`<button class="ghost" data-unvoid="${t.id}">Restore</button>`:`<button class="ghost" data-del="${t.id}">${!t.closed&&t.opened===today()?'Delete (typo)':'Void'}${t.src==='me'?' with copies':''}</button>`}</div>${kids(t)}</div>`}
+const kids=t=>{if(t.src!=='me'||$('#filt').value!=='main')return '';const k=S.trades.filter(x=>x.parent===t.id);if(!k.length)return '';
+  return `<details style="grid-column:1/-1"><summary class="note" style="cursor:pointer;min-height:36px">Copies: ${k.map(x=>`${srcName(x.src)} ${eur(pl(x)?.net)}`).map(esc).join(' · ')}</summary>${k.map(row).join('')}</details>`};
+const TAGS=['Thesis right','Thesis wrong','IV crush','Bad timing','Sized too big','Lucky','Exit too early','Held too long'];
+const ruleText=r=>(r.trigger.type==='each_trade'?'Copies each of your trades: ':`When ${r.trigger.ticker==='*'?'any ticker on your list':r.trigger.ticker} ${r.trigger.pct<0?'drops':'rises'} ${Math.abs(r.trigger.pct)}% or more in a day (daily close vs previous close): `)+
+  r.legs.map(g=>`${g.side==='short'?'sell':'buy'} ${g.kind==='stock'?'shares':`a ${g.kind} at ${g.strikePct||100}% of the price`}${g.days?`, expiring the first Friday at least ${g.days} calendar days out (today that is ${nextFri(addDays(g.days))})`:', same expiry as your trade'}`).join(' + ')+` · stake €${r.stake||S.stake}`;
+
+/* ---------- trade form with live preview ---------- */
+let legs=[];
+function legRow(l,i){return `<div class="leg" data-i="${i}"><select data-k="kind" aria-label="Kind">${['call','put','stock'].map(k=>`<option${l.kind===k?' selected':''}>${k}</option>`).join('')}</select>
+  <select data-k="side" aria-label="Side"><option value="1"${l.side>0?' selected':''}>long</option><option value="-1"${l.side<0?' selected':''}>short</option></select>
+  <input data-k="K" type="number" step="any" placeholder="Strike" aria-label="Strike" value="${l.K??''}"><input data-k="exp" type="date" aria-label="Expiry" value="${esc(l.exp||'')}">
+  <input data-k="prem" type="number" step="any" placeholder="Premium / share" aria-label="Premium per share" value="${l.prem??''}"><input data-k="vol" type="number" step="any" placeholder="Vol %" aria-label="Volatility percent" value="${l.vol??''}">
+  <button class="ghost" data-rm="${i}" aria-label="Remove leg">×</button></div>`}
+const drawLegs=()=>{$('#legs').innerHTML=legs.map(legRow).join('');preview()};
+function buildDraft(){const tk=$('#fT').value.trim().toUpperCase(),S0=+$('#fS').value,stake=+$('#fK').value;if(!(S0>0))return null;
+  return {tk,S0,stake,L:legs.map(l=>{const exp=l.exp||nextFri(addDays(7)),K=l.kind==='stock'?0:(l.K||atm(S0));if(l.kind==='stock')return mkLeg('stock',l.side,0,exp,S0,0);
+    if(l.prem>0)return {kind:l.kind,side:l.side,K,exp,prem:l.prem,iv:l.vol>0?l.vol/100:impliedVol(l.kind,l.prem,S0,K,yrsAt(exp))};return mkLeg(l.kind,l.side,K,exp,S0,l.vol>0?l.vol/100:.5)})}}
+function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])];
+  for(const l of legs){if(l.exp&&dow(l.exp)!=='Friday')w.push(`Expiry ${l.exp} is a ${dow(l.exp)}. Most weekly options expire on Fridays; check it.`);
+    if(l.prem>0&&+$('#fK').value>0&&l.prem>=+$('#fK').value)w.push(`Premium ${l.prem} is at least your stake. Premium should be per share (e.g. 7.42), the stake the total € you risk.`);
+    const S0=+$('#fS').value,K=l.K||(S0>0?atm(S0):0);if(isOpt(l)&&l.prem>0&&S0>0&&!(l.vol>0)){const ii=intrinsic(l.kind,S0,K);
+      if(l.prem<ii)w.push(`Premium ${l.prem} is below intrinsic value ${ii.toFixed(2)} (likely bid/ask). Using 50% vol; type a vol % to override.`);
+      else{const v=impliedVol(l.kind,l.prem,S0,K,yrsAt(l.exp||nextFri(addDays(7))));if(v<=.05||v>=3)w.push(`Implied vol hit the ${v<=.05?'5% floor':'300% ceiling'} for the ${K} ${l.kind}. Check the premium, or type a vol %.`)}}
+    if(l.kind!=='stock'&&!(l.prem>0))w.push(`A ${l.kind} has no premium, so it will be estimated and marked "est.".`)}
+  $('#fWarn').innerHTML=w.map(x=>`<p class="warn">⚠ ${esc(x)}</p>`).join('');
+  if(!d||!d.L.length||!(d.stake>0)){$('#fSum').textContent='Fill in stock price, stake and at least one leg to see the preview.';return}
+  const t={legs:d.L,stake:d.stake,S0:d.S0},n=net(t),u=units(t),be=[];let prev=null;
+  for(let i=0;i<=600;i++){const x=d.S0*(.4+i*.002),v=t.legs.reduce((a,l)=>a+l.side*bs(l.kind,x,l.K,0,0),0)-n,s=Math.sign(v);if(prev!=null&&s!==prev&&s!==0)be.push(x.toFixed(2));if(s!==0)prev=s}
+  $('#fSum').innerHTML=`<b>${esc(d.tk||'?')}</b> at ${d.S0}: ${d.L.map(l=>`${l.side>0?'buy':'sell'} ${l.kind==='stock'?'shares':`${l.K} ${l.kind} exp ${l.exp} (${dow(l.exp)}) at ${l.prem}/share${l.est?' est.':''}, vol ${(l.iv*100).toFixed(0)}%`}`).map(esc).join(' + ')}<br>
+  ${n>0?`1 real contract = 100 shares = $${(n*100).toFixed(0)}. Your €${d.stake} = ${(u/100).toFixed(3)} contracts${u<100?` (a real broker needs at least one: $${(n*100).toFixed(0)})`:''}. Premiums are in USD; € and $ are treated 1:1 here.`:`Collects ${(-n).toFixed(2)} per share; €${d.stake} is treated as margin.`} Break-even at expiry: ${be.length?be.join(' and '):'none in ±60%'}.`}
+$('#form').addEventListener('input',e=>{const lg=e.target.closest('.leg');if(lg){const i=+lg.dataset.i,k=e.target.dataset.k;if(k)legs[i][k]=k==='side'?+e.target.value:['K','prem','vol'].includes(k)?(e.target.value===''?null:+e.target.value):e.target.value}preview()});
+$('#legs').addEventListener('click',e=>{if(e.target.dataset.rm!=null){legs.splice(+e.target.dataset.rm,1);drawLegs()}});
+function openForm(d,warn=[]){window.parseWarn=warn;$('#form').hidden=false;$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';
+  legs=d.legs?.length?d.legs:[{kind:'call',side:1,exp:nextFri(addDays(7))}];drawLegs();$('#form').scrollIntoView({block:'nearest'})}
+$('#addLeg').onclick=()=>{legs.push({kind:'put',side:1,exp:legs[0]?.exp||nextFri(addDays(7))});drawLegs()};
+$('#manual').onclick=()=>openForm({});$('#cancel').onclick=()=>$('#form').hidden=true;
+$('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.length){$('#fSum').textContent='Fill in ticker, stock price, stake and at least one leg.';return}
+  const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,opened:today(),openedAt:Date.now(),thesis:$('#fTh').value.trim(),legs:d.L};
+  S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));if(!S.watch.includes(d.tk))S.watch.push(d.tk);
+  if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
+
+/* ---------- Claude ---------- */
+async function ask(btn,prompt,note){const old=btn.textContent;btn.disabled=true;btn.textContent='Asking Claude…';
+  const p=prompt+'\nOutput exactly one JSON object and nothing else: no prose, no markdown, no code fences.';
+  try{let j;try{j=await sample.json(p)}catch(e){if(['rate_limited','not_granted'].includes(e.code))throw e;
+      const t=(await sample(p)).text||'',m=t.match(/\{[\s\S]*\}/);if(!m)throw {message:'Claude did not reply with JSON. Try again or fill in by hand.'};j=JSON.parse(m[0])}
+    if(!j||typeof j!=='object'||Array.isArray(j))throw {message:'unexpected reply shape. Try again.'};return j}catch(e){note.textContent=e.code==='rate_limited'?'Claude is busy, try again in a minute.':e.code==='not_granted'?'Claude access was not allowed for this page.':'Claude could not answer: '+(e.message||e.code);return null}
+  finally{btn.disabled=false;btn.textContent=old}}
+$('#parse').onclick=async()=>{const txt=$('#nl').value.trim();if(!txt)return;
+  const j=await ask($('#parse'),`Convert this paper-trade description into JSON. Today is ${today()} (${dow(today())}). Reply with JSON only:
+{"ticker":"TSLA","underlying":number|null,"stake":number|null,"thesis":string,"legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"warnings":[string]}
+premium = option price per share; underlying = stock price; stake = total money risked (e.g. "€20"). Resolve relative dates ("Wednesday", "11 Dec") to the next such date. A straddle is a long call plus a long put at one strike. Use null for anything not stated. In "warnings", list every guess or ambiguity in plain words (e.g. "7.42 read as premium per share", "no year given, assumed 2026", "'next week' read as 2026-12-11").
+Text: """${txt}"""`,$('#nlNote'));
+  if(!j)return;openForm({ticker:typeof j.ticker==='string'?j.ticker.toUpperCase():'',S0:num(j.underlying),stake:num(j.stake),thesis:String(j.thesis||''),legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},(Array.isArray(j.warnings)?j.warnings:[]).map(String))};
+$('#askClaude').onclick=async()=>{const known=S.watch.filter(tk=>px(tk));if(!known.length){$('#nlNote').textContent='Add a ticker with a price first, so Claude has something to trade.';return}
+  const mine=S.trades.filter(t=>t.src==='claude').slice(-8).map(t=>({ticker:t.ticker,legs:t.legs.map(l=>l.kind+' '+l.K),pnl:pl(t)?.net?.toFixed(2),thesis:t.thesis}));
+  const j=await ask($('#askClaude'),`You are trading a paper account to compete against the user, a coin flip, cash and simple rules. Today is ${today()}.
+Prices (latest close, previous close, date): ${JSON.stringify(known.map(tk=>({tk,last:S.px[tk].c,prev:S.px[tk].prev??null,date:S.px[tk].d})))}
+Your recent trades: ${JSON.stringify(mine)}
+Pick ONE options trade on one of these tickers for about €${S.stake}, or say none fits. Be honest that edge is uncertain. Reply JSON only:
+{"ticker":string|null,"legs":[{"kind":"call"|"put","side":"long"|"short","strikePct":number (100 = at the money),"days":number (calendar days to expiry, 2-30)}],"thesis":string (one or two sentences incl. exit plan)}`,$('#nlNote'));
+  if(!j)return;if(typeof j.ticker==='string')j.ticker=j.ticker.toUpperCase();if(!j.ticker||!S.px[j.ticker]||!j.legs?.length){$('#nlNote').textContent=j.thesis?'Claude passed: '+j.thesis:'Claude’s answer was incomplete; try again.';return}
+  const S0=px(j.ticker),v=neutralVol(j.ticker);
+  S.trades.push({id:uid(),src:'claude',ticker:j.ticker,S0,stake:S.stake,opened:today(),openedAt:Date.now(),thesis:String(j.thesis||''),legs:j.legs.filter(g=>['call','put'].includes(g?.kind)).map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*Math.min(150,Math.max(50,num(g.strikePct)||100))/100),nextFri(addDays(Math.min(60,Math.max(1,num(g.days)||7)))),S0,v))});
+  $('#nlNote').textContent='Claude placed its trade (premium estimated, marked est.). See Positions.';render();save()};
+let draftRule=null;
+$('#ruleB').onclick=async()=>{const txt=$('#ruleNl').value.trim();if(!txt)return;
+  const j=await ask($('#ruleB'),`Turn this trading rule into JSON. Reply JSON only:
+{"name":string (2-4 words),"trigger":{"type":"each_trade"} OR {"type":"daily_move","ticker":"SNDK" or "*" for any ticker on the user's list,"pct":number (positive = rises at least this % close-to-close, negative = drops at least this %)},"legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strikePct":number (100 = at the money, 105 = 5% above price),"days":number|null (calendar days)}],"stake":number|null,"unclear":[string]}
+"each_trade" means the rule makes its own version of every trade the user logs (days null = same expiry as the user's trade). In "unclear", list anything you had to guess. Rule: """${txt}"""`,$('#ruleNote'));
+  if(!j||!j.trigger||!Array.isArray(j.legs)||!j.legs.length||!['each_trade','daily_move'].includes(j.trigger.type)){if(j)$('#ruleNote').textContent='Could not turn that into a rule; try rephrasing.';return}
+  draftRule={id:uid(),on:true,name:String(j.name||'My rule'),trigger:{...j.trigger,ticker:j.trigger.ticker?String(j.trigger.ticker).toUpperCase():undefined,pct:+j.trigger.pct||0},legs:j.legs.filter(g=>['call','put','stock'].includes(g?.kind)).map(g=>({kind:g.kind,side:g.side==='short'?'short':'long',strikePct:num(g.strikePct)||100,days:num(g.days)})),stake:num(j.stake)};
+  if(!draftRule.legs.length){$('#ruleNote').textContent='That rule had no tradable legs; try rephrasing.';return}
+  const dry=draftRule.trigger.type==='daily_move'?(draftRule.trigger.ticker==='*'?S.watch:[draftRule.trigger.ticker]).map(tk=>{const [go,why]=fireCheck(draftRule,tk);return `${tk}: ${go?'WOULD FIRE':'no'} (${why})`}):['Applies to your next trade; nothing fires now.'];
+  const d=$('#ruleDraft');d.hidden=false;d.innerHTML=`<b>${esc(draftRule.name)}</b><p>${esc(ruleText(draftRule))}</p>${(j.unclear||[]).map(x=>`<p class="warn">⚠ Guessed: ${esc(x)}</p>`).join('')}
+  <p class="note"><b>Dry run on today's prices:</b> ${esc(dry.join(' · ')||'no tickers on your list')}</p><p class="note">Guardrails: ${S.cfg.cool}-day cooldown per ticker, at most ${S.cfg.maxOpen} open trades, fires only on fresh refreshed closes (never typed prices), once per price date.</p>
+  <div class="row"><button id="ruleSave">Activate rule</button><button class="ghost" id="ruleNo">Discard</button></div>`};
+$('#ruleDraft').addEventListener('click',e=>{if(e.target.id==='ruleSave'){S.rules.push(draftRule);S.show.push('r:'+draftRule.id);runRules();render();save()}
+  if(e.target.id==='ruleSave'||e.target.id==='ruleNo'){$('#ruleDraft').hidden=true;$('#ruleNl').value=''}});
+
+/* ---------- prices: Bigdata.com, typed, or pasted ---------- */
+function mcpMsg(e){return ({server_not_connected:'Bigdata.com isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect Bigdata.com in claude.ai Settings → Connectors, or type/paste prices.',
+  not_in_manifest:'Bigdata.com isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:'Bigdata.com needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks Bigdata.com here. Type or paste prices.',
+  selection_required:'Choose which Bigdata.com connector to use when Claude asks.',server_unavailable:'Bigdata.com isn’t answering right now. Try again shortly.'})[e.code]||'Price refresh failed ('+(e.code||e.message)+'). Type or paste prices meanwhile.'}
+const FATAL=['server_not_connected','needs_reauth','not_in_manifest','blocked_by_policy','approval_required','selection_required','not_granted','capability_disabled','capability_removed'];
+$('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
+  const b=$('#refresh');b.disabled=true;let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
+  for(const tk of tks){if(fatal||S.ids[tk])continue;pxStat[tk]='looking up…';
+    try{const r=await mcp.callTool(BX,'find_securities',{query:tk}),p=r.payload,arr=(Array.isArray(p)?p[0]:p)?.results||[];
+      const hit=arr.find(x=>(x.listing_values||[]).some(l=>/^(XNAS|XNYS|ARCX|BATS|XASE):/.test(l)&&l.endsWith(':'+tk)))||arr.find(x=>x.listing_type==='PUBLIC');
+      if(hit){S.ids[tk]=hit.id;S.names[tk]=String(hit.name||'');pxStat[tk]=''}else{pxStat[tk]='ticker not found on Bigdata.com';done++}}
+    catch(e){if(FATAL.includes(e.code))fatal=e;else{pxStat[tk]='lookup failed, kept last price';fails++;done++}}}
+  const ok=tks.filter(tk=>S.ids[tk]),from=new Date();from.setDate(from.getDate()-20);const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0];if(early){const e=new Date(early+'T12:00');e.setDate(e.getDate()-3);if(e<from)from.setTime(e)}
+  // one call per 10 tickers (the tool's limit); each batch renders as it lands, a failed batch keeps its last prices
+  for(let i=0;i<ok.length&&!fatal;i+=10){const batch=ok.slice(i,i+10);
+    try{const r=await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:batch.map(tk=>S.ids[tk]),start_date:fmtD(from)});
+      const txt=typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n'),hist={};let cur=null;
+      for(const line of txt.split('\n')){const h=line.match(/^###\s+([A-Za-z0-9]{6})/);if(h){cur=h[1];hist[cur]=[];continue}
+        const m=line.match(/^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);if(m&&cur)hist[cur].push({d:m[1],c:+m[5]})}
+      for(const tk of batch){const h=hist[S.ids[tk]];if(h?.length){S.hist[tk]=h;S.px[tk]={c:h.at(-1).c,prev:h.at(-2)?.c,d:h.at(-1).d};pxStat[tk]=''}else pxStat[tk]='no price data returned, kept last price'}}
+    catch(e){if(FATAL.includes(e.code)){fatal=e;break}for(const tk of batch)pxStat[tk]='refresh failed, kept last price';fails+=batch.length}
+    done+=batch.length;prog();render()}
+  if(fatal){for(const tk of tks)if(pxStat[tk]==='looking up…')pxStat[tk]='';$('#pxNote').textContent=mcpMsg(fatal)}
+  else $('#pxNote').textContent='Refreshed at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';
+  b.disabled=false;b.textContent='Refresh from Bigdata.com';autoClose();runRules();render();save()};
+const setPx=(tk,v)=>{if(!(v>0))return false;S.px[tk]={...S.px[tk],c:v,d:today(),manual:true};if(!S.watch.includes(tk))S.watch.push(tk);return true};
+$('#watch').addEventListener('change',e=>{const vn=e.target.dataset.voln;if(vn){const v=+e.target.value;if(v>0)S.volNow[vn]=Math.min(3,Math.max(.05,v/100));else delete S.volNow[vn];render();save();return}
+  const tk=e.target.dataset.px;if(tk&&setPx(tk,+e.target.value)){autoClose();render();save()}});
+$('#bulkB').onclick=()=>{let n=0;for(const m of $('#bulk').value.toUpperCase().matchAll(/([A-Z][A-Z.\-]{0,7})\s*[:=]?\s*\$?(\d+(?:[.,]\d+)?)/g))n+=setPx(m[1],+m[2].replace(',','.'));
+  $('#pxNote').textContent=n?`Applied ${n} typed prices.`:'Nothing recognised. Use "TICKER price", separated by commas.';if(n){$('#bulk').value='';autoClose();render();save()}};
+
+/* ---------- misc events ---------- */
+const addTk=()=>{const tk=$('#addTk').value.trim().toUpperCase();if(/^[A-Z][A-Z.\-]{0,7}$/.test(tk)&&!S.watch.includes(tk)){S.watch.push(tk);render();save()}$('#addTk').value=''};
+$('#addTkB').onclick=addTk;$('#addTk').addEventListener('keydown',e=>{if(e.key==='Enter')addTk()});
+$('#cfg').addEventListener('change',e=>{const k=e.target.dataset.cfg,v=+e.target.value;if(k&&v>=0){S.cfg[k]=v;autoClose();save();e.target.blur();render()}});
+$('#trades').addEventListener('change',e=>{const tg=e.target.dataset.tag;if(tg){S.trades.find(t=>t.id===tg).tag=e.target.value||undefined;save();return}
+});
+document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el)return;const s=el.dataset.s;
+  if(s){S.show=S.show.includes(s)?S.show.filter(x=>x!==s):[...S.show,s];render();save();return}
+  const mk=el.dataset.m;if(mk){S.metric=mk;render();save();return}
+  const go=el.dataset.go;if(go==='refresh'){$('#refresh').click();return}if(go){if(go==='data')$('#dataD').open=true;$('#'+go).scrollIntoView({behavior:'smooth'});return}
+  const c=el.dataset.close;if(c){const t=S.trades.find(x=>x.id===c),p=t.src==='cash'?t.S0:px(t.ticker);if(p==null){$('#boardNote').textContent='Add a price for '+t.ticker+' first.';return}
+    if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent=`Tap again to close at ${p}`;return}const at=Date.now();
+    // your exit closes its copies too (except the fixed-exit copy), so lanes compare the same holding period
+    for(const x of S.trades)if(!x.closed&&(x.id===c||(t.src==='me'&&x.parent===c&&x.src!=='stops')))x.closed={date:today(),at,S:x.src==='cash'?x.S0:p,V:valAt(x,x.src==='cash'?x.S0:p,at),why:'by hand'};render();save();return}
+  const d=el.dataset.del;if(d){const t=S.trades.find(x=>x.id===d),hard=!t.closed&&t.opened===today();
+    if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent=hard?'Tap again to delete':'Tap again to void';return}
+    if(hard)S.trades=S.trades.filter(x=>x.id!==d&&x.parent!==d);else for(const x of S.trades)if(x.id===d||x.parent===d)x.void=true;render();save();return}
+  const uv=el.dataset.unvoid;if(uv){for(const x of S.trades)if(x.id===uv||x.parent===uv)delete x.void;render();save();return}
+  const rt=el.dataset.rt;if(rt){const r=S.rules.find(x=>x.id===rt);r.on=!r.on;render();save();return}
+  const rd=el.dataset.rd;if(rd){S.rules=S.rules.filter(x=>x.id!==rd);render();save()}});
+$('#filt').onchange=render;
+$('#copyJ').onclick=()=>navigator.clipboard.writeText(JSON.stringify(exportObj(),null,1)).then(()=>$('#copyJ').textContent='Copied ✓',()=>{$('#json').value=JSON.stringify(exportObj(),null,1);$('#importNote').textContent='Copy was blocked; the JSON is in the box above. Select it all and copy.'});
+$('#dlJ').onclick=()=>dl.save({filename:'nulledge-'+today()+'.json',data:JSON.stringify(exportObj(),null,1)}).then(()=>$('#importNote').textContent='Saved.',e=>$('#importNote').textContent=e.code==='declined'?'Download cancelled.':e.code==='host_unavailable'?'This app can’t save files; use Copy JSON instead.':'Download unavailable here; use Copy JSON.');
+// closed, non-voided trades for a spreadsheet: one row each, attribution in €
+function csv(){const q=v=>{const x=String(v??'');return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
+  const head=['strategy','ticker','legs','opened','closed','hold_days','stock_entry','stock_exit','stake_eur','net_pnl_eur','return_pct','from_price_eur','from_time_eur','from_vol_eur','costs_eur','exit_reason','post_mortem','thesis'];
+  const rows=S.trades.filter(t=>t.closed&&!t.void).map(t=>{const r=pl(t),a=attrib(t)||{};return [srcName(t.src),t.ticker,t.legs.map(l=>l.kind==='cash'?'cash':`${l.side>0?'long':'short'} ${l.kind==='stock'?'shares':l.K+' '+l.kind+' '+l.exp+' @'+l.prem}`).join(' + '),
+    t.opened,t.closed.date,((t.closed.at-tOpen(t))/864e5).toFixed(1),t.S0,t.closed.S??'',t.stake,r?.net.toFixed(2),r?(r.net/t.stake*100).toFixed(1):'',a.p?.toFixed(2)??'',a.t?.toFixed(2)??'',a.v?.toFixed(2)??'',r?.costs?.toFixed(2)??'',t.closed.why||'',t.tag||'',t.thesis||'']});
+  return [head,...rows].map(r=>r.map(q).join(',')).join('\n')}
+$('#copyC').onclick=()=>navigator.clipboard.writeText(csv()).then(()=>$('#copyC').textContent='Copied ✓',()=>{$('#json').value=csv();$('#importNote').textContent='Copy was blocked; the CSV is in the box above. Select it all and copy (don\u2019t import it).'});
+$('#dlC').onclick=()=>dl.save({filename:'nulledge-trades-'+today()+'.csv',data:csv()}).then(()=>$('#importNote').textContent='Saved.',e=>$('#importNote').textContent=e.code==='declined'?'Download cancelled.':'Download unavailable here; use Copy CSV.');
+let pending=null;
+$('#checkJ').onclick=()=>{const b=$('#checkJ');
+  if(pending&&b.dataset.sure==='1'){adopt(pending);pending=null;b.dataset.sure='';b.textContent='Check pasted JSON';$('#json').value='';$('#importNote').textContent='Imported. Your previous data was replaced.';autoClose();render();save();return}
+  try{const {d,meta}=validate(JSON.parse($('#json').value));pending=d;b.dataset.sure='1';b.textContent='Replace my data';
+    $('#importNote').textContent=`Looks valid: ${d.trades.length} trades, ${(d.rules||[]).length} rules${meta?`, exported ${meta.exportedAt}, version ${meta.version}`:', old format without version'}. This replaces your current ${S.trades.length} trades. Tap "Replace my data" to confirm.`}
+  catch(e){pending=null;b.dataset.sure='';b.textContent='Check pasted JSON';$('#importNote').textContent='Not imported: '+(e instanceof SyntaxError?'the text isn’t valid JSON (was it cut off?).':e.message)}};
+$('#json').addEventListener('input',()=>{pending=null;$('#checkJ').dataset.sure='';$('#checkJ').textContent='Check pasted JSON'});
+render();
+}
+</script>
+</body></html>
