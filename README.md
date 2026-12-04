@@ -20,5 +20,5 @@ NullEdge is a paper-trading options tracker that runs as a Claude artifact. Log 
 
 ## Known shortcuts
 - Expiry is assumed at 22:00 Berlin time (the US close). Holidays, dividends and interest rates are ignored.
-- € and $ are treated 1:1.
+- One EUR/USD rate per trade (from the screenshot or the setting); P&L in €.
 - Margin is Reg-T style. Long legs inside a credit trade get no margin offset.

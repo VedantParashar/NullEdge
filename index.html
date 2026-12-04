@@ -61,6 +61,8 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
       <div><label for="fS">Stock price at entry</label><input id="fS" type="number" step="any" inputmode="decimal"></div>
       <div><label for="fK">Total stake, € (all legs)</label><input id="fK" type="number" step="any" inputmode="decimal"></div>
       <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option><option value="claude">Claude</option></select></div>
+      <div><label for="fD">Opened on</label><input id="fD" type="date"></div>
+      <div><label for="fFx">€ per $ at open</label><input id="fFx" type="number" step="any" inputmode="decimal"></div>
     </div>
     <div class="note" style="margin-top:8px">Legs: kind · side · strike · exact expiry date · premium per share · volatility % (optional; blank = implied from premium)</div>
     <div class="legs" id="legs"></div>
@@ -152,7 +154,7 @@ function impliedVol(kind,p,S,K,T){if(kind==='stock'||kind==='cash'||T<=0||!(p>0)
   if(p<=bs(kind,S,K,T,lo))return lo;if(p>=bs(kind,S,K,T,hi))return hi;for(let i=0;i<60;i++){const m=(lo+hi)/2;bs(kind,S,K,T,m)>p?hi=m:lo=m}return (lo+hi)/2}
 const ivN=(l,t)=>(t&&!t.closed&&S.volNow?.[t.ticker])||l.ivNow||l.iv;
 const atm=S=>S>=200?Math.round(S/5)*5:S>=50?Math.round(S):Math.round(S*2)/2;
-const mkLeg=(kind,side,K,exp,S,v)=>kind==='stock'?{kind,side,K:0,exp,prem:S,iv:0}:kind==='cash'?{kind,side:1,K:0,exp,prem:0,iv:0}:{kind,side,K,exp,prem:+bs(kind,S,K,yrsAt(exp),v).toFixed(2),iv:v,est:true};
+const mkLeg=(kind,side,K,exp,S,v,at)=>kind==='stock'?{kind,side,K:0,exp,prem:S,iv:0}:kind==='cash'?{kind,side:1,K:0,exp,prem:0,iv:0}:{kind,side,K,exp,prem:+bs(kind,S,K,yrsAt(exp,at),v).toFixed(2),iv:v,est:true};
 console.assert(Math.abs(bs('call',100,100,.5,.4)-bs('put',100,100,.5,.4))<1e-6,'put-call parity');
 console.assert(Math.abs(bs('put',89.66,90,.02,impliedVol('put',7.42,89.66,90,.02))-7.42)<.01,'iv roundtrip');
 console.assert(nextFri('2026-12-07')==='2026-12-11'&&nextFri('2026-12-11')==='2026-12-11','next friday');
@@ -169,31 +171,32 @@ const BUILT={me:['You','Your own trades.'],claude:['Claude','Trades Claude picks
   stops:['Your trade with exits','Your exact trade, closed at the take-profit or stop below instead of held to expiry.'],
   house:['The house','Sells the options you bought. Stake = Reg-T style margin (house margin % of the stock − out-of-the-money amount + premium, floor 10%). Wins when you lose; a short call can lose without limit.']};
 const blank={version:2,trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','claude','random','cash'],fired:[],lastFire:{},stake:20,
-  cfg:{slip:2,fee:0,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'net',volNow:{},names:{},updatedAt:0};
+  cfg:{slip:2,fee:0,fx:.92,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'net',volNow:{},names:{},updatedAt:0};
 let S=JSON.parse(JSON.stringify(blank));
-const CFG={slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
+const CFG={fx:['€ per $ (new trades)',.0001],slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
 const srcName=s=>s==='house'?`The house (~${S.cfg.margin}% margin)`:BUILT[s]?.[0]||S.rules.find(r=>'r:'+r.id===s)?.name||'Old rule';
 const px=t=>S.px[t]?.c;
 const tOpen=t=>t.openedAt||new Date(t.opened+'T15:30').getTime();
 const net=t=>t.legs.reduce((a,l)=>a+l.side*l.prem,0);
 // shortcut: Reg-T style margin per short leg; long legs inside a credit trade get no offset; brokers differ
 const marginPS=t=>t.legs.reduce((a,l)=>l.side>0?a:a+(l.kind==='stock'?.5*t.S0:isOpt(l)?Math.max(S.cfg.margin/100*t.S0-(l.kind==='call'?Math.max(l.K-t.S0,0):Math.max(t.S0-l.K,0))+l.prem,.1*t.S0+l.prem):0),0);
-const units=t=>{const n=net(t);return n>0?t.stake/n:t.stake/Math.max(marginPS(t),.01*t.S0)};
+const fxOf=t=>t.fx||S.cfg.fx;
+const units=t=>{const n=net(t),usd=t.stake/fxOf(t);return n>0?usd/n:usd/Math.max(marginPS(t),.01*t.S0)};
 // worst case at expiry over stock 0..3x entry; uncovered short calls mean no limit
 function maxLoss(t){const c=t.legs.reduce((a,l)=>a+(l.kind==='call'?l.side:l.kind==='stock'?l.side:0),0);if(c<0)return Infinity;let worst=Infinity;
-  for(let i=0;i<=300;i++){const x=t.S0*i/100;worst=Math.min(worst,t.legs.reduce((a,l)=>a+l.side*bs(l.kind,x,l.K,0,0),0))}return units(t)*(net(t)-worst)}
+  for(let i=0;i<=300;i++){const x=t.S0*i/100;worst=Math.min(worst,t.legs.reduce((a,l)=>a+l.side*bs(l.kind,x,l.K,0,0),0))}return units(t)*(net(t)-worst)*fxOf(t)}
 const valAt=(t,Sx,at)=>t.legs.reduce((a,l)=>a+l.side*bs(l.kind,Sx,l.K,yrsAt(l.exp,at),ivN(l,t)),0);
 function pl(t){
   if(t.src==='cash'){const end=t.closed?.at??Math.min(Date.now(),expAt(t.legs[0].exp));return {net:t.stake*S.cfg.cash/100*Math.max(0,end-tOpen(t))/31557600000,state:t.closed?'Realized':'Marked'}}
   const S1=t.closed?(t.closed.S??null):px(t.ticker);if(!t.closed&&S1==null)return null;
   const u=units(t),V=t.closed?t.closed.V:valAt(t,S1),slip=S.cfg.slip/100,opt=t.legs.filter(isOpt);
-  const exitSlip=t.closed?.auto||S1==null?0:u*opt.reduce((a,l)=>a+bs(l.kind,S1,l.K,yrsAt(l.exp,t.closed?.at),ivN(l,t)),0)*slip;
-  const costs=u*opt.reduce((a,l)=>a+l.prem,0)*slip+exitSlip+S.cfg.fee*t.legs.length*(t.closed?.auto?1:2);
-  return {net:u*(V-net(t))-costs,costs,state:t.closed?(t.legs.some(l=>l.est)?'Est. premium':'Realized'):'Marked'}}
+  const fx=fxOf(t),exitSlip=t.closed?.auto||S1==null?0:fx*u*opt.reduce((a,l)=>a+bs(l.kind,S1,l.K,yrsAt(l.exp,t.closed?.at),ivN(l,t)),0)*slip;
+  const costs=fx*u*opt.reduce((a,l)=>a+l.prem,0)*slip+exitSlip+S.cfg.fee*t.legs.length*(t.closed?.auto?1:2);
+  return {net:fx*u*(V-net(t))-costs,costs,state:t.closed?(t.legs.some(l=>l.est)?'Est. premium':'Realized'):'Marked'}}
 // where the move came from: stock price, time decay, volatility change (per trade, before costs)
 function attrib(t){const S1=t.closed?t.closed.S:px(t.ticker);if(S1==null||t.src==='cash')return null;const at=t.closed?.at??Date.now(),u=units(t),T0=tOpen(t);let p=0,ti=0,vo=0;
   for(const l of t.legs){const a=bs(l.kind,t.S0,l.K,yrsAt(l.exp,T0),l.iv),b=bs(l.kind,S1,l.K,yrsAt(l.exp,T0),l.iv),c=bs(l.kind,S1,l.K,yrsAt(l.exp,at),l.iv),d=bs(l.kind,S1,l.K,yrsAt(l.exp,at),ivN(l,t));
-    p+=l.side*(b-a);ti+=l.side*(c-b);vo+=l.side*(d-c)}return {p:u*p,t:u*ti,v:u*vo,S1}}
+    p+=l.side*(b-a);ti+=l.side*(c-b);vo+=l.side*(d-c)}const fx=fxOf(t);return {p:fx*u*p,t:fx*u*ti,v:fx*u*vo,S1}}
 
 /* ---------- storage: one JSON doc per person, in their private space ---------- */
 let docRef=null,loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
@@ -233,18 +236,18 @@ use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true});
 function shadows(t){
   const S0=t.S0,opt=t.legs.filter(isOpt),exp=(opt[0]||t.legs[0]).exp,v=opt.length?opt.reduce((a,l)=>a+l.iv,0)/opt.length:neutralVol(t.ticker),K=atm(S0);
   const dir=t.legs.reduce((a,l)=>a+l.side*(l.kind==='put'?-1:1),0),p=S.px[t.ticker],mv=p?.prev&&!p.manual?Math.sign(p.c-p.prev):0;
-  const mk=(src,legs,stake=t.stake)=>({id:uid(),src,ticker:t.ticker,S0,stake,opened:t.opened,openedAt:t.openedAt,parent:t.id,legs});
-  const out=[mk('random',[mkLeg(Math.random()<.5?'call':'put',1,K,exp,S0,v)]),mk('cash',[mkLeg('cash',1,0,exp,S0,0)]),mk('hold',[mkLeg('stock',1,0,exp,S0,0)]),
-    mk('straddle',[mkLeg('call',1,K,exp,S0,v),mkLeg('put',1,K,exp,S0,v)]),mk('stops',t.legs.map(l=>({...l}))),mk('house',t.legs.map(l=>({...l,side:-l.side})))];
-  if(dir)out.push(mk('fade',[mkLeg(dir>0?'put':'call',1,K,exp,S0,v)]));
-  if(mv)out.push(mk('momentum',[mkLeg(mv>0?'call':'put',1,K,exp,S0,v)]),mk('fadeMove',[mkLeg(mv>0?'put':'call',1,K,exp,S0,v)]));
-  for(const r of S.rules)if(r.on&&r.trigger.type==='each_trade')out.push(mk('r:'+r.id,ruleLegs(r,S0,exp,v),r.stake||t.stake));
+  const at=t.openedAt,mk=(src,legs,stake=t.stake)=>({id:uid(),src,ticker:t.ticker,S0,stake,fx:t.fx,opened:t.opened,openedAt:t.openedAt,parent:t.id,legs});
+  const out=[mk('random',[mkLeg(Math.random()<.5?'call':'put',1,K,exp,S0,v,at)]),mk('cash',[mkLeg('cash',1,0,exp,S0,0)]),mk('hold',[mkLeg('stock',1,0,exp,S0,0)]),
+    mk('straddle',[mkLeg('call',1,K,exp,S0,v,at),mkLeg('put',1,K,exp,S0,v,at)]),mk('stops',t.legs.map(l=>({...l}))),mk('house',t.legs.map(l=>({...l,side:-l.side})))];
+  if(dir)out.push(mk('fade',[mkLeg(dir>0?'put':'call',1,K,exp,S0,v,at)]));
+  if(mv)out.push(mk('momentum',[mkLeg(mv>0?'call':'put',1,K,exp,S0,v,at)]),mk('fadeMove',[mkLeg(mv>0?'put':'call',1,K,exp,S0,v,at)]));
+  for(const r of S.rules)if(r.on&&r.trigger.type==='each_trade')out.push(mk('r:'+r.id,ruleLegs(r,S0,exp,v,at),r.stake||t.stake));
   return out}
 // one vol for everyone who didn't pay a real premium: your latest implied vol on the ticker, else 20-day realised, else 50%
 function neutralVol(tk){const mine=S.trades.filter(t=>t.src==='me'&&t.ticker===tk).flatMap(t=>t.legs.filter(l=>isOpt(l)&&!l.est)).at(-1);if(mine)return mine.iv;
   const h=S.hist[tk]||[];if(h.length<6)return .5;const r=h.slice(1).map((x,i)=>Math.log(x.c/h[i].c)),m=r.reduce((a,b)=>a+b,0)/r.length;
   return Math.min(3,Math.max(.05,Math.sqrt(r.reduce((a,b)=>a+(b-m)**2,0)/(r.length-1)*252)))}
-const ruleLegs=(r,S0,exp,v)=>r.legs.map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*(g.strikePct||100)/100),g.days?nextFri(addDays(g.days)):exp,S0,v));
+const ruleLegs=(r,S0,exp,v,at)=>r.legs.map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*(g.strikePct||100)/100),g.days?nextFri(addDays(g.days)):exp,S0,v,at));
 function autoClose(){const d=today(),now=Date.now();for(const t of S.trades){if(t.closed)continue;
   if(t.legs.every(l=>l.exp<d)){const exp=t.legs.reduce((a,l)=>l.exp>a?l.exp:a,''),h=S.hist[t.ticker]||[],row=h.length&&h.at(-1).d>=exp?[...h].reverse().find(x=>x.d<=exp):null;
     const c=t.src==='cash'?t.S0:row?.c??(S.px[t.ticker]?.d===exp?px(t.ticker):null);
@@ -263,7 +266,7 @@ function fireCheck(r,tk){const p=S.px[tk];if(!p)return [false,'no price'];if(p.m
 function runRules(){for(const r of S.rules){if(!r.on||r.trigger.type!=='daily_move')continue;
   for(const tk of (r.trigger.ticker==='*'?S.watch:[r.trigger.ticker])){const [go,why]=fireCheck(r,tk);if(!go)continue;const p=S.px[tk];
     S.fired.push(r.id+tk+p.d);S.lastFire[r.id+tk]=today();
-    S.trades.push({id:uid(),src:'r:'+r.id,ticker:tk,S0:p.c,stake:r.stake||S.stake,opened:today(),openedAt:Date.now(),thesis:`Rule fired: ${tk} moved ${why}`,legs:ruleLegs(r,p.c,nextFri(addDays(7)),neutralVol(tk))})}}}
+    S.trades.push({id:uid(),src:'r:'+r.id,ticker:tk,S0:p.c,stake:r.stake||S.stake,fx:S.cfg.fx,opened:today(),openedAt:Date.now(),thesis:`Rule fired: ${tk} moved ${why}`,legs:ruleLegs(r,p.c,nextFri(addDays(7)),neutralVol(tk))})}}}
 
 /* ---------- render ---------- */
 function stats(){const m={};for(const t of S.trades){if(t.void)continue;const s=m[t.src]??={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0};s.n++;const r=pl(t);if(!r)continue;
@@ -322,8 +325,9 @@ function legRow(l,i){return `<div class="leg" data-i="${i}"><select data-k="kind
   <button class="ghost" data-rm="${i}" aria-label="Remove leg">×</button></div>`}
 const drawLegs=()=>{$('#legs').innerHTML=legs.map(legRow).join('');preview()};
 function buildDraft(){const tk=$('#fT').value.trim().toUpperCase(),S0=+$('#fS').value,stake=+$('#fK').value;if(!(S0>0))return null;
-  return {tk,S0,stake,L:legs.map(l=>{const exp=l.exp||nextFri(addDays(7)),K=l.kind==='stock'?0:(l.K||atm(S0));if(l.kind==='stock')return mkLeg('stock',l.side,0,exp,S0,0);
-    if(l.prem>0)return {kind:l.kind,side:l.side,K,exp,prem:l.prem,iv:l.vol>0?l.vol/100:impliedVol(l.kind,l.prem,S0,K,yrsAt(exp))};return mkLeg(l.kind,l.side,K,exp,S0,l.vol>0?l.vol/100:.5)})}}
+  const od=$('#fD').value&&$('#fD').value<today()?$('#fD').value:today(),at=od<today()?new Date(od+'T15:30').getTime():Date.now(),fx=+$('#fFx').value>0?+$('#fFx').value:S.cfg.fx;
+  return {tk,S0,stake,od,at,fx,L:legs.map(l=>{const exp=l.exp||nextFri(addDays(7)),K=l.kind==='stock'?0:(l.K||atm(S0));if(l.kind==='stock')return mkLeg('stock',l.side,0,exp,S0,0,at);
+    if(l.prem>0)return {kind:l.kind,side:l.side,K,exp,prem:l.prem,iv:l.vol>0?l.vol/100:impliedVol(l.kind,l.prem,S0,K,yrsAt(exp,at))};return mkLeg(l.kind,l.side,K,exp,S0,l.vol>0?l.vol/100:.5,at)})}}
 function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])];
   for(const l of legs){if(l.exp&&dow(l.exp)!=='Friday')w.push(`Expiry ${l.exp} is a ${dow(l.exp)}. Most weekly options expire on Fridays; check it.`);
     if(l.prem>0&&+$('#fK').value>0&&l.prem>=+$('#fK').value)w.push(`Premium ${l.prem} is at least your stake. Premium should be per share (e.g. 7.42), the stake the total € you risk.`);
@@ -331,20 +335,20 @@ function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])];
       if(l.prem<ii)w.push(`Premium ${l.prem} is below intrinsic value ${ii.toFixed(2)} (likely bid/ask). Using 50% vol; type a vol % to override.`);
       else{const v=impliedVol(l.kind,l.prem,S0,K,yrsAt(l.exp||nextFri(addDays(7))));if(v<=.05||v>=3)w.push(`Implied vol hit the ${v<=.05?'5% floor':'300% ceiling'} for the ${K} ${l.kind}. Check the premium, or type a vol %.`)}}
     if(l.kind!=='stock'&&!(l.prem>0))w.push(`A ${l.kind} has no premium, so it will be estimated and marked "est.".`)}
-  $('#fWarn').innerHTML=w.map(x=>`<p class="warn">⚠ ${esc(x)}</p>`).join('');
+  $('#fWarn').innerHTML=w.length?`<ul class="warn" style="margin:0 0 10px;padding-left:18px;font-size:13px">${w.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'';
   if(!d||!d.L.length||!(d.stake>0)){$('#fSum').textContent='Fill in stock price, stake and at least one leg to see the preview.';return}
-  const t={legs:d.L,stake:d.stake,S0:d.S0},n=net(t),u=units(t),be=[];let prev=null;
+  const t={legs:d.L,stake:d.stake,S0:d.S0,fx:d.fx},n=net(t),u=units(t),be=[];let prev=null;
   for(let i=0;i<=600;i++){const x=d.S0*(.4+i*.002),v=t.legs.reduce((a,l)=>a+l.side*bs(l.kind,x,l.K,0,0),0)-n,s=Math.sign(v);if(prev!=null&&s!==prev&&s!==0)be.push(x.toFixed(2));if(s!==0)prev=s}
   $('#fSum').innerHTML=`<b>${esc(d.tk||'?')}</b> at ${d.S0}: ${d.L.map(l=>`${l.side>0?'buy':'sell'} ${l.kind==='stock'?'shares':`${l.K} ${l.kind} exp ${l.exp} (${dow(l.exp)}) at ${l.prem}/share${l.est?' est.':''}, vol ${(l.iv*100).toFixed(0)}%`}`).map(esc).join(' + ')}<br>
-  ${n>0?`1 real contract = 100 shares = $${(n*100).toFixed(0)}. Your €${d.stake} = ${(u/100).toFixed(3)} contracts${u<100?` (a real broker needs at least one: $${(n*100).toFixed(0)})`:''}. Premiums are in USD; € and $ are treated 1:1 here.`:`Collects ${(-n).toFixed(2)} per share; €${d.stake} is treated as margin.`} Break-even at expiry: ${be.length?be.join(' and '):'none in ±60%'}.`}
+  ${n>0?`1 real contract = 100 shares = $${(n*100).toFixed(0)}. Your €${d.stake} at ${d.fx} €/$ = $${(d.stake/d.fx).toFixed(2)} = ${(u/100).toFixed(3)} contracts${u<100?` (a real broker needs at least one: $${(n*100).toFixed(0)})`:''}.${d.od<today()?` Opened ${d.od}: volatility is backed out at that date.`:''}`:`Collects ${(-n).toFixed(2)} per share; €${d.stake} is treated as margin.`} Break-even at expiry: ${be.length?be.join(' and '):'none in ±60%'}.`}
 $('#form').addEventListener('input',e=>{const lg=e.target.closest('.leg');if(lg){const i=+lg.dataset.i,k=e.target.dataset.k;if(k)legs[i][k]=k==='side'?+e.target.value:['K','prem','vol'].includes(k)?(e.target.value===''?null:+e.target.value):e.target.value}preview()});
 $('#legs').addEventListener('click',e=>{if(e.target.dataset.rm!=null){legs.splice(+e.target.dataset.rm,1);drawLegs()}});
-function openForm(d,warn=[]){window.parseWarn=warn;$('#form').hidden=false;$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';
+function openForm(d,warn=[]){window.parseWarn=warn;$('#form').hidden=false;$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';$('#fD').value=d.od||today();$('#fFx').value=d.fx||S.cfg.fx;
   legs=d.legs?.length?d.legs:[{kind:'call',side:1,exp:nextFri(addDays(7))}];drawLegs();$('#form').scrollIntoView({block:'nearest'})}
 $('#addLeg').onclick=()=>{legs.push({kind:'put',side:1,exp:legs[0]?.exp||nextFri(addDays(7))});drawLegs()};
 $('#manual').onclick=()=>openForm({});$('#cancel').onclick=()=>$('#form').hidden=true;
 $('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.length){$('#fSum').textContent='Fill in ticker, stock price, stake and at least one leg.';return}
-  const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,opened:today(),openedAt:Date.now(),thesis:$('#fTh').value.trim(),legs:d.L};
+  const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,fx:d.fx,opened:d.od,openedAt:d.at,thesis:$('#fTh').value.trim(),legs:d.L};
   S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));if(!S.watch.includes(d.tk))S.watch.push(d.tk);
   if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
 
@@ -370,7 +374,7 @@ Pick ONE options trade on one of these tickers for about €${S.stake}, or say n
 {"ticker":string|null,"legs":[{"kind":"call"|"put","side":"long"|"short","strikePct":number (100 = at the money),"days":number (calendar days to expiry, 2-30)}],"thesis":string (one or two sentences incl. exit plan)}`,$('#nlNote'));
   if(!j)return;if(typeof j.ticker==='string')j.ticker=j.ticker.toUpperCase();if(!j.ticker||!S.px[j.ticker]||!j.legs?.length){$('#nlNote').textContent=j.thesis?'Claude passed: '+j.thesis:'Claude’s answer was incomplete; try again.';return}
   const S0=px(j.ticker),v=neutralVol(j.ticker);
-  S.trades.push({id:uid(),src:'claude',ticker:j.ticker,S0,stake:S.stake,opened:today(),openedAt:Date.now(),thesis:String(j.thesis||''),legs:j.legs.filter(g=>['call','put'].includes(g?.kind)).map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*Math.min(150,Math.max(50,num(g.strikePct)||100))/100),nextFri(addDays(Math.min(60,Math.max(1,num(g.days)||7)))),S0,v))});
+  S.trades.push({id:uid(),src:'claude',ticker:j.ticker,S0,stake:S.stake,fx:S.cfg.fx,opened:today(),openedAt:Date.now(),thesis:String(j.thesis||''),legs:j.legs.filter(g=>['call','put'].includes(g?.kind)).map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*Math.min(150,Math.max(50,num(g.strikePct)||100))/100),nextFri(addDays(Math.min(60,Math.max(1,num(g.days)||7)))),S0,v))});
   $('#nlNote').textContent='Claude placed its trade (premium estimated, marked est.). See Positions.';render();save()};
 // screenshot → same preview form as typed trades; nothing saves until you confirm
 $('#shot').onclick=()=>$('#shotIn').click();
@@ -379,17 +383,26 @@ $('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   let img=f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
     c.getContext('2d').drawImage(bm,0,0,c.width,c.height);img=await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){}
   const j=await ask($('#shot'),`This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history. Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
-{"ticker":"TSLA","underlying":number|null,"stake":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"warnings":[string]}
+{"ticker":"TSLA","underlying":number|null,"stake":number|null,"openDate":"YYYY-MM-DD"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"warnings":[string]}
 Read carefully:
+- Position screens usually don't show the stock price: then underlying is null. That is normal, not a warning.
+- openDate = the "Open time" date (European format 01.12.2026 = 2026-12-01). fx = the open exchange rate in EUR per USD (XTB "0.9187 USD/EUR" means 0.9187).
+- "Open price" on a position = the option's premium per share. "Open premium" = total paid = stake.
 - underlying = the stock's current price shown on screen.
 - premium = option price PER SHARE. Many apps show a total money amount labelled "Premium" or "Order size" (e.g. "30.00 EUR"): that is the stake, not the per-share premium.
 - If a break-even is shown and no per-share premium: a long put's premium = strike − break-even; a long call's = break-even − strike. Say in warnings that you derived it.
 - The selected Put/Call tab and Buy/Sell button decide kind and side. Ignore marketing figures like "Max profit".
 - Expiry like "11 December 2026 (7 days)" → "2026-12-11".
-- Put every guess, unreadable field or derived number in "warnings". Use null for anything not visible.`,$('#nlNote'),{images:[img]});
-  if(!j)return;openForm({ticker:typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',S0:num(j.underlying),stake:num(j.stake),thesis:String(j.thesis||''),
+- warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:[img]});
+  if(!j)return;const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
+  // position screens hide the stock price: take the close on the open date from Bigdata.com, else the latest price
+  if(!S0&&tk){if(mcp&&!S.hist[tk]?.some(h=>h.d===od)){if(!S.watch.includes(tk))S.watch.push(tk);$('#nlNote').textContent='Fetching '+tk+' prices for the entry price…';await $('#refresh').onclick()}
+    const h=(S.hist[tk]||[]).find(x=>x.d===od);if(h){S0=h.c;extra.push(`Stock price ${S0} = ${tk} close on ${od} (not on screen).`)}
+    else if(px(tk)){S0=px(tk);extra.push(`Stock price at entry not on screen; using latest ${S0}. Correct it if you know the entry price.`)}
+    else extra.push('Stock price at entry not on screen: type it in.')}
+  openForm({ticker:tk,S0,stake:num(j.stake),od,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
     legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
-    ['Read from a screenshot: check every field before saving.',...(Array.isArray(j.warnings)?j.warnings:[]).map(String)])};
+    ['Read from a screenshot: check the fields before saving.',...extra,...(Array.isArray(j.warnings)?j.warnings:[]).slice(0,3).map(String)])};
 let draftRule=null;
 $('#ruleB').onclick=async()=>{const txt=$('#ruleNl').value.trim();if(!txt)return;
   const j=await ask($('#ruleB'),`Turn this trading rule into JSON. Reply JSON only:
