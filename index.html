@@ -52,7 +52,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
 <section class="band" id="log"><div class="wrap">
   <h2>Log a trade in your own words</h2>
   <textarea id="nl" placeholder="e.g. SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20"></textarea>
-  <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="manual">Fill in by hand</button><button class="ghost" id="askClaude">Ask Claude for its own trade</button></div>
+  <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="shot">Read a screenshot</button><input type="file" id="shotIn" accept="image/*" hidden><button class="ghost" id="manual">Fill in by hand</button><button class="ghost" id="askClaude">Ask Claude for its own trade</button></div>
   <p class="note" id="nlNote">Nothing is saved until you check the preview. Every trade you save is copied by the comparison strategies.</p>
   <div id="form" class="card" hidden>
     <div id="fWarn"></div>
@@ -211,7 +211,7 @@ function validate(o){const d=ours(o)?o.data:o;
   return {d,meta:ours(o)?o:null}}
 const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,...d.cfg}}};
 (async()=>{
-  for(const b of ['#save','#parse','#askClaude','#ruleB','#refresh'])$(b).disabled=true;
+  for(const b of ['#save','#parse','#askClaude','#ruleB','#refresh','#shot'])$(b).disabled=true;
   try{const l=localStorage.getItem('nulledge')||localStorage.getItem('paperdesk');if(l)adopt(validate(JSON.parse(l)).d)}catch(e){}
   const db=await use('db'),u=await use('user'),id=u&&await u.id();
   if(db&&id){docRef=db.doc('data/users/'+id+'/state');const t=setTimeout(()=>$('#syncNote').textContent='Your saved data can’t be reached yet; showing this device’s copy.',10000);
@@ -221,11 +221,11 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
       $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.'}
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
-  loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
+  loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
   autoClose();render();if(dirty)flush();
 })();
 let sample=null,mcp=null;
-use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
+use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
 use('mcp').then(m=>{mcp=m;if(m&&loaded)$('#refresh').disabled=false;if(!m){$('#refresh').disabled=true;$('#pxNote').textContent='Live prices need this page opened in Claude with Bigdata.com connected. Type or paste prices meanwhile.'}});
 use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true});
 
@@ -349,10 +349,10 @@ $('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.le
   if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
 
 /* ---------- Claude ---------- */
-async function ask(btn,prompt,note){const old=btn.textContent;btn.disabled=true;btn.textContent='Asking Claude…';
+async function ask(btn,prompt,note,opts){const old=btn.textContent;btn.disabled=true;btn.textContent='Asking Claude…';
   const p=prompt+'\nOutput exactly one JSON object and nothing else: no prose, no markdown, no code fences.';
-  try{let j;try{j=await sample.json(p)}catch(e){if(['rate_limited','not_granted'].includes(e.code))throw e;
-      const t=(await sample(p)).text||'',m=t.match(/\{[\s\S]*\}/);if(!m)throw {message:'Claude did not reply with JSON. Try again or fill in by hand.'};j=JSON.parse(m[0])}
+  try{let j;try{j=await sample.json(p,opts)}catch(e){if(['rate_limited','not_granted'].includes(e.code))throw e;
+      const t=(await sample(p,opts)).text||'',m=t.match(/\{[\s\S]*\}/);if(!m)throw {message:'Claude did not reply with JSON. Try again or fill in by hand.'};j=JSON.parse(m[0])}
     if(!j||typeof j!=='object'||Array.isArray(j))throw {message:'unexpected reply shape. Try again.'};return j}catch(e){note.textContent=e.code==='rate_limited'?'Claude is busy, try again in a minute.':e.code==='not_granted'?'Claude access was not allowed for this page.':'Claude could not answer: '+(e.message||e.code);return null}
   finally{btn.disabled=false;btn.textContent=old}}
 $('#parse').onclick=async()=>{const txt=$('#nl').value.trim();if(!txt)return;
@@ -372,6 +372,24 @@ Pick ONE options trade on one of these tickers for about €${S.stake}, or say n
   const S0=px(j.ticker),v=neutralVol(j.ticker);
   S.trades.push({id:uid(),src:'claude',ticker:j.ticker,S0,stake:S.stake,opened:today(),openedAt:Date.now(),thesis:String(j.thesis||''),legs:j.legs.filter(g=>['call','put'].includes(g?.kind)).map(g=>mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*Math.min(150,Math.max(50,num(g.strikePct)||100))/100),nextFri(addDays(Math.min(60,Math.max(1,num(g.days)||7)))),S0,v))});
   $('#nlNote').textContent='Claude placed its trade (premium estimated, marked est.). See Positions.';render();save()};
+// screenshot → same preview form as typed trades; nothing saves until you confirm
+$('#shot').onclick=()=>$('#shotIn').click();
+$('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  const lim=await sample.limits?.().catch(()=>null);if(lim&&!lim.images){$('#nlNote').textContent='Reading images isn\u2019t available in this view. Type the trade instead.';return}
+  let img=f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+    c.getContext('2d').drawImage(bm,0,0,c.width,c.height);img=await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){}
+  const j=await ask($('#shot'),`This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history. Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
+{"ticker":"TSLA","underlying":number|null,"stake":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"warnings":[string]}
+Read carefully:
+- underlying = the stock's current price shown on screen.
+- premium = option price PER SHARE. Many apps show a total money amount labelled "Premium" or "Order size" (e.g. "30.00 EUR"): that is the stake, not the per-share premium.
+- If a break-even is shown and no per-share premium: a long put's premium = strike − break-even; a long call's = break-even − strike. Say in warnings that you derived it.
+- The selected Put/Call tab and Buy/Sell button decide kind and side. Ignore marketing figures like "Max profit".
+- Expiry like "11 December 2026 (7 days)" → "2026-12-11".
+- Put every guess, unreadable field or derived number in "warnings". Use null for anything not visible.`,$('#nlNote'),{images:[img]});
+  if(!j)return;openForm({ticker:typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',S0:num(j.underlying),stake:num(j.stake),thesis:String(j.thesis||''),
+    legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
+    ['Read from a screenshot: check every field before saving.',...(Array.isArray(j.warnings)?j.warnings:[]).map(String)])};
 let draftRule=null;
 $('#ruleB').onclick=async()=>{const txt=$('#ruleNl').value.trim();if(!txt)return;
   const j=await ask($('#ruleB'),`Turn this trading rule into JSON. Reply JSON only:

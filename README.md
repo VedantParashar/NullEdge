@@ -6,6 +6,7 @@ NullEdge is a paper-trading options tracker that runs as a Claude artifact. Log 
 
 ## What it does
 - **Words → trades:** Claude parses "SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20" into a structured preview. You see warnings for guesses, non-Friday expiries and premium-vs-stake mix-ups before anything is saved.
+- **Screenshot reader:** upload a screenshot of a broker order ticket or position (XTB, Trade Republic, IBKR...). Claude reads it into the same preview, works out the per-share premium from the break-even if needed, and flags every guess.
 - **Comparison lanes:** every trade you log is copied by Coin flip, Cash, Just own the stock, Straddle, Do the opposite, Momentum, Fade the move, Your trade with exits (take-profit/stop), and The house (sells what you bought, Reg-T style margin).
 - **Custom rules in words:** triggers on daily moves or on each of your trades. Each rule gets a dry run, a cooldown, a max number of open trades, and a freshness check on prices.
 - **Valuation:** Black-Scholes with implied vol backed out of the entry premium (5–300% clamps, minimum one trading hour before expiry). A per-ticker "vol now" setting applies to every lane. P&L is split into stock price, time decay, volatility and costs.
