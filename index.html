@@ -22,6 +22,10 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
 .pos{color:var(--pos)}.negc{color:var(--neg)}.warn{color:var(--warn);font-size:14px}label{font-size:13px;color:var(--mute);display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
+<style>.tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;padding:8px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;max-width:160px;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:44px}.tabs button[aria-current=page]{background:var(--ink);color:var(--bg)}
+@media(max-width:600px){.tabs{padding:6px 8px}.tabs button{max-width:none;font-size:14px;padding:0 4px}}</style>
+<nav class="tabs" aria-label="Sections"><button data-tab="board">Board</button><button data-tab="trades">Trades</button><button data-tab="news">News</button><button data-tab="more">More</button></nav>
 
 <style>
 .board{background:var(--g);color:#0b0b10}.board h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;text-wrap:balance}
@@ -35,7 +39,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
 .lane .num{font-size:20px;font-weight:700;white-space:nowrap;text-align:right}
 @media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr) auto}.track{grid-column:1/-1;order:3}}
 </style>
-<section class="band board"><div class="wrap">
+<section class="band board" data-view="board"><div class="wrap">
   <p style="margin:0 0 6px;font:700 15px 'Space Grotesk',sans-serif;letter-spacing:.02em">NullEdge</p>
   <h1 id="headline">Who's really winning?</h1>
   <p class="sub">You, Claude, a coin flip, cash and simple rules, all trading the same paper money, after costs.</p>
@@ -43,13 +47,14 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div class="chips" id="metric" aria-label="Rank lanes by"></div>
   <div id="lanes"></div>
   <p class="note" style="color:#0b0b10" id="boardNote"></p>
+  <button class="chip" data-tab="trades" style="margin-top:6px">See every trade →</button>
 </div></section>
 
 <style>.card{background:var(--mist);border-radius:14px;padding:16px;margin-top:12px}
 .legs{display:grid;gap:8px;margin:10px 0}.leg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 44px;gap:6px}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sum{font-size:15px;margin:8px 0;padding:10px;border-radius:10px;background:var(--bg)}
 @media(max-width:600px){.leg{grid-template-columns:repeat(3,minmax(0,1fr))}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
-<section class="band" id="log"><div class="wrap">
+<section class="band" id="log" data-view="board"><div class="wrap">
   <h2>Log a trade in your own words</h2>
   <textarea id="nl" placeholder="e.g. SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20"></textarea>
   <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="shot">Read a screenshot</button><input type="file" id="shotIn" accept="image/*" hidden><button class="ghost" id="manual">Fill in by hand</button></div>
@@ -76,7 +81,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
 
 <style>.watch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
 .tk{background:var(--mist);border-radius:12px;padding:10px}.tk b{font-family:"Space Grotesk"}.tk input{margin-top:4px}</style>
-<section class="band flat"><div class="wrap">
+<section class="band" data-view="more"><div class="wrap">
   <h2>Prices</h2>
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh from Bigdata.com</button></div>
   <div class="watch" id="watch"></div>
@@ -91,7 +96,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
 .tr .acts button{min-height:36px;font-size:13px;padding:0 10px}.tr .acts input{width:90px;min-height:36px;font-size:14px}.why{font-size:14px;color:var(--mute)}</style>
 <style>.nw{padding:10px 0;border-top:1px solid var(--line)}.nw a{color:var(--ink);font-weight:600}.why{margin:10px 0}.drv{margin:6px 0}
 .cal td,.cal th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}.cal{border-collapse:collapse;width:100%}.scroll{overflow-x:auto}.cal .r{text-align:right;white-space:nowrap}</style>
-<section class="band flat" id="news"><div class="wrap">
+<section class="band" id="news" data-view="news"><div class="wrap">
   <h2>News and why it moved</h2>
   <div class="row"><select id="nTk" style="max-width:200px" aria-label="Ticker or market"></select><input id="nD" type="date" style="max-width:180px" aria-label="Day">
     <button id="nWhy">Why did it move?</button><button class="ghost" id="nLoad">Headlines</button><button class="ghost" id="nCal">Before you trade</button></div>
@@ -99,16 +104,25 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div id="nWhyOut"></div><div id="nCalOut"></div><div id="nList"></div>
 </div></section>
 
-<section class="band flat"><div class="wrap">
-  <div class="row" style="justify-content:space-between"><h2 style="margin:0">Positions</h2>
-    <select id="filt" style="max-width:220px" aria-label="Show trades from"></select></div>
-  <p class="note"><span class="st">Realized</span> closed, exact entry and exit · <span class="st">Marked</span> open, valued now (est.) · <span class="st">Est. premium</span> entry price was estimated</p>
+<style>.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:38px;background:transparent;color:var(--ink)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.who{min-height:36px;padding:0 12px;border-radius:999px;font-size:14px}.who[aria-pressed=false]{opacity:.55}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:14px 0}.sum div{background:var(--mist);border-radius:12px;padding:10px}.sum b{font-family:"Space Grotesk";font-size:20px;display:block}
+.day{font:600 13px Inter;color:var(--mute);margin:18px 0 6px;text-transform:none}.tc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--bg)}
+.tc>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px;min-height:56px}.tc>summary::-webkit-details-marker{display:none}
+.tc .t1{font-weight:600}.tc .t2{font-size:13px;color:var(--mute)}.tc .pl{font:700 18px "Space Grotesk";text-align:right;white-space:nowrap}.tc .body{padding:0 12px 12px;border-top:1px solid var(--line)}
+.plain{font-size:16px;line-height:1.6;margin:12px 0}.tc[open]{box-shadow:0 2px 10px rgba(0,0,0,.08)}</style>
+<section class="band" data-view="trades"><div class="wrap">
+  <h2>Trade history</h2>
+  <div class="row" id="tWho" aria-label="Whose trades"></div>
+  <div class="row" style="margin-top:8px"><div class="seg" id="tStat" role="group" aria-label="Status"></div></div>
+  <div class="sum" id="tSum"></div>
   <div id="trades"></div>
+  <p class="note"><span class="st">Realized</span> closed, exact entry and exit · <span class="st">Marked</span> open, valued now (estimate) · <span class="st">Est. premium</span> entry price was estimated</p>
 </div></section>
 
 <style>.strat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:600px){.cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
-<section class="band flat"><div class="wrap">
+<section class="band flat" data-view="more"><div class="wrap">
   <h2>Strategies</h2>
   <p class="note">All strategies keep trading in the background; the board buttons only change what you see.</p>
   <div id="strats"></div>
@@ -121,7 +135,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div id="ruleDraft" class="card" hidden></div>
 </div></section>
 
-<section class="band flat" id="data"><div class="wrap"><details id="dataD">
+<section class="band flat" id="data" data-view="more"><div class="wrap"><details id="dataD">
   <summary style="cursor:pointer;min-height:44px;font-weight:600">Your data as JSON (export / import)</summary>
   <p class="note" id="syncNote">Loading your saved data…</p>
   <div class="row"><button class="ghost" id="copyJ">Copy JSON</button><button class="ghost" id="dlJ">Download .json</button><button class="ghost" id="copyC">Copy CSV of closed trades</button><button class="ghost" id="dlC">Download .csv</button></div>
@@ -132,8 +146,6 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <p class="note">Option values before expiry use Black-Scholes with the volatility implied by the entry premium (set "vol now" per ticker on the price cards). Paper trading only, not advice.</p>
 </details></div></section>
 
-<style>.thumb{display:none}@media(max-width:600px){body{padding-bottom:72px}.thumb{display:flex;gap:8px;position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:5}.thumb button{flex:1}}</style>
-<nav class="thumb" aria-label="Quick actions"><button data-go="log">Log trade</button><button class="ghost" data-go="refresh">Refresh</button><button class="ghost" data-go="news">News</button><button class="ghost" data-go="data">JSON</button></nav>
 
 <script>
 {
@@ -182,7 +194,7 @@ const BUILT={me:['You','Your own trades.'],'c:opus':['Claude Opus','Long-term in
   stops:['Your trade with exits','Your exact trade, closed at the take-profit or stop below instead of held to expiry.'],
   house:['The house','Sells the options you bought. Stake = Reg-T style margin (house margin % of the stock − out-of-the-money amount + premium, floor 10%). Wins when you lose; a short call can lose without limit.']};
 const blank={version:2,trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','c:opus','c:sonnet','c:haiku','random','cash'],fired:[],lastFire:{},stake:20,
-  cfg:{slip:2,fee:0,fx:.92,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'net',volNow:{},names:{},why:{},sectors:{},models:['opus','sonnet','haiku'],updatedAt:0};
+  cfg:{slip:2,fee:0,fx:.92,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'net',volNow:{},names:{},why:{},sectors:{},models:['opus','sonnet','haiku'],tv:{who:['me','c:opus','c:sonnet','c:haiku'],stat:'all'},updatedAt:0};
 let S=JSON.parse(JSON.stringify(blank));
 const CFG={fx:['€ per $ (new trades)',.0001],slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
 const srcName=s=>s==='house'?`The house (~${S.cfg.margin}% margin)`:BUILT[s]?.[0]||S.rules.find(r=>'r:'+r.id===s)?.name||'Old rule';
@@ -223,7 +235,7 @@ function validate(o){const d=ours(o)?o.data:o;
   d.trades.forEach((t,i)=>{if(!t||typeof t.ticker!=='string'||!Array.isArray(t.legs)||!t.legs.length||!(t.S0>0)||!(t.stake>0))throw new Error('trade '+(i+1)+' is missing ticker, legs, stock price or stake.')});
   (d.rules||[]).forEach((r,i)=>{if(!r||!r.id||!r.trigger||!['each_trade','daily_move'].includes(r.trigger.type)||!Array.isArray(r.legs))throw new Error('rule '+(i+1)+' is malformed.')});
   return {d,meta:ours(o)?o:null}}
-const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,...d.cfg}}};
+const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,...d.cfg},tv:{...blank.tv,...d.tv}}};
 (async()=>{
   for(const b of ['#save','#parse','#askClaude','#ruleB','#refresh','#shot'])$(b).disabled=true;
   try{const l=localStorage.getItem('nulledge')||localStorage.getItem('paperdesk');if(l)adopt(validate(JSON.parse(l)).d)}catch(e){}
@@ -292,12 +304,13 @@ function render(){
   $('#cModels').innerHTML=Object.entries(MODELS).map(([k,[n]])=>`<button class="ghost" style="min-height:36px;padding:0 12px" data-model="${k}" aria-pressed="${S.models.includes(k)}">${S.models.includes(k)?'✓ ':''}${n.replace('Claude ','')}</button>`).join('');
   {const cur=$('#nTk').value||'MARKET';$('#nTk').innerHTML=['MARKET',...S.watch].map(tk=>`<option value="${esc(tk)}"${tk===cur?' selected':''}>${tk==='MARKET'?'Whole market':esc(tk)}</option>`).join('');if(!$('#nD').value)$('#nD').value=today()}
   const st=stats(),all=[...Object.keys(BUILT),...S.rules.map(r=>'r:'+r.id)];
-  $('#chips').innerHTML=all.map(s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${S.show.includes(s)}">${esc(srcName(s))}</button>`).join('');
+  const MAIN=['me','c:opus','c:sonnet','c:haiku'],chip=s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${S.show.includes(s)}">${esc(srcName(s))}</button>`,rest=all.filter(s=>!MAIN.includes(s));
+  $('#chips').innerHTML=MAIN.map(chip).join('')+`<details style="width:100%"${$('#chips details')?.open?' open':''}><summary style="cursor:pointer;min-height:36px;font-size:14px">Comparison lanes (${rest.filter(s=>S.show.includes(s)).length} of ${rest.length} on)</summary><div class="chips" style="margin-top:8px">${rest.map(chip).join('')}</div></details>`;
   $('#metric').innerHTML='<span style="align-self:center;font-size:14px">Rank by</span>'+Object.entries(METRIC).map(([k,[l]])=>`<button class="chip" data-m="${k}" aria-pressed="${S.metric===k}">${l}</button>`).join('');
   const [ml,mf,base,fmt]=METRIC[S.metric]||METRIC.net,Z={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0},val=s=>mf(st[s]||Z);
   const shown=S.show.filter(s=>all.includes(s)).sort((a,b)=>(val(b)??-1e9)-(val(a)??-1e9)),max=Math.max(1e-9,...shown.map(s=>Math.abs((val(s)??base)-base)));
   $('#lanes').innerHTML=shown.map(s=>{const x=st[s]||Z,v=val(s),d=(v??base)-base,w=Math.abs(d)/max*50;
-    return `<div class="lane"><div><b>${esc(srcName(s))}</b><small>${x.n} trades${x.closed?` · ${Math.round(x.wins/x.closed*100)}% won`:''} · realized ${eur(x.real)} · open ${eur(x.open)}${x.stake?` · ${((x.real+x.open)/x.stake*100).toFixed(0)}%`:''}</small></div>
+    return `<div class="lane"><div><b>${esc(srcName(s))}</b><small>${x.n} trade${x.n===1?'':'s'}${x.closed?` · ${Math.round(x.wins/x.closed*100)}% won`:''} · realized ${eur(x.real)} · open ${eur(x.open)}${x.stake?` · ${((x.real+x.open)/x.stake*100).toFixed(0)}%`:''}</small></div>
     <div class="track"><div class="bar${d<0?' n':''}" style="width:${w}%;${d<0?`left:${50-w}%`:''}"></div></div><div class="num">${fmt(v)}</div></div>`}).join('');
   const lead=shown.find(s=>st[s]?.n&&val(s)!=null);
   $('#headline').textContent=lead?`${srcName(lead)} leads on ${ml.toLowerCase()}: ${fmt(val(lead))}`:"Who's really winning?";
@@ -307,9 +320,7 @@ function render(){
     return `<div class="tk"><div class="row" style="justify-content:space-between"><b>${esc(tk)}</b><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span></div>
     <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}</span>
     <label style="margin-top:4px" for="vn_${esc(tk)}">Vol now % (blank = each trade's entry vol)</label><input id="vn_${esc(tk)}" type="number" min="1" step="1" inputmode="decimal" data-voln="${esc(tk)}" value="${S.volNow[tk]?Math.round(S.volNow[tk]*100):''}">${pxStat[tk]?`<div class="warn">${esc(pxStat[tk])}</div>`:''}</div>`}).join('')||'<p class="note">No tickers yet. Saving a trade adds its ticker here.</p>';
-  const f=$('#filt').value||'main',srcs=[...new Set(S.trades.map(t=>t.src))];
-  $('#filt').innerHTML=`<option value="main"${f==='main'?' selected':''}>Yours, Claude's and rules</option><option value="all"${f==='all'?' selected':''}>Everything</option>`+srcs.map(s=>`<option value="${esc(s)}"${s===f?' selected':''}>${esc(srcName(s))}</option>`).join('');
-  $('#trades').innerHTML=S.trades.filter(t=>f==='all'||t.src===f||(f==='main'&&!t.parent)).slice().reverse().map(row).join('')||'<p class="note">No trades yet. Describe one above, or ask Claude for its own pick.</p>';
+  renderHistory();
   $('#strats').innerHTML=Object.entries(BUILT).map(([k,[n,d]])=>`<div class="strat"><div><b>${n}</b><div class="note">${d}</div></div><button class="ghost" data-s="${k}" aria-pressed="${S.show.includes(k)}">${S.show.includes(k)?'On board':'Show'}</button></div>`).join('')+
     S.rules.map(r=>`<div class="strat"><div><b>${esc(r.name)}</b><div class="note">${esc(ruleText(r))}${r.on?'':' · paused'}</div></div><div class="row"><button class="ghost" data-rt="${r.id}">${r.on?'Pause':'Resume'}</button><button class="ghost" data-rd="${r.id}">Delete</button></div></div>`).join('');
   if(!$('#cfg').contains(document.activeElement))$('#cfg').innerHTML=Object.entries(CFG).map(([k,[l,s]])=>`<div><label for="c_${k}">${l}</label><input id="c_${k}" data-cfg="${k}" type="number" min="0" step="${s}" inputmode="decimal" value="${S.cfg[k]}"></div>`).join('');
@@ -323,8 +334,42 @@ function row(t){const r=pl(t),a=attrib(t),desc=t.legs.map(l=>l.kind==='cash'?'ca
   <div class="acts">
   ${t.closed&&(t.src==='me'||t.src==='claude'||t.src.startsWith('c:')||t.src.startsWith('r:'))?`<select data-tag="${t.id}" aria-label="Post-mortem" style="width:auto;min-height:36px;font-size:14px"><option value="">Post-mortem…</option>${TAGS.map(x=>`<option${t.tag===x?' selected':''}>${x}</option>`).join('')}</select>`:''}
   <button class="ghost" data-news="${esc(t.ticker)}|${esc(t.closed?.date||today())}">News</button>${t.closed?'':`<button class="ghost" data-close="${t.id}">Close at current price</button>`}${t.void?`<button class="ghost" data-unvoid="${t.id}">Restore</button>`:`<button class="ghost" data-del="${t.id}">${!t.closed&&t.opened===today()?'Delete (typo)':'Void'}${t.src==='me'?' with copies':''}</button>`}</div>${kids(t)}</div>`}
-const kids=t=>{if(t.src!=='me'||$('#filt').value!=='main')return '';const k=S.trades.filter(x=>x.parent===t.id);if(!k.length)return '';
+const kids=t=>{if(t.src!=='me'||S.tv.who.includes('copies'))return '';const k=S.trades.filter(x=>x.parent===t.id);if(!k.length)return '';
   return `<details style="grid-column:1/-1"><summary class="note" style="cursor:pointer;min-height:36px">Copies: ${k.map(x=>`${srcName(x.src)} ${eur(pl(x)?.net)}`).map(esc).join(' · ')}</summary>${k.map(row).join('')}</details>`};
+/* ---------- trade history: one card per trade, plain story first, full details on demand ---------- */
+const WHO={me:['You','var(--ink)'],'c:opus':['Opus','#00a862'],'c:sonnet':['Sonnet','#2b6cb0'],'c:haiku':['Haiku','#d97706'],other:['Rules & older','#8a8f94'],copies:['Comparison copies','#b8bcc0']};
+const whoOf=t=>WHO[t.src]?t.src:t.parent?'copies':'other';
+const openCards=new Set();
+const pctS=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
+// the trade in one plain-English paragraph, built from its own numbers (no AI call)
+function plain(t){const nm=S.names[t.ticker]?S.names[t.ticker].replace(/\s+(Inc|Corp|Corporation|Co|Ltd|Holdings)\.?$/i,'')+' ('+t.ticker+')':t.ticker,who=t.src==='me'?'You':t.parent?`The "${srcName(t.src)}" copy`:srcName(t.src),o=t.legs.filter(isOpt),st=t.legs.find(l=>l.kind==='stock');let bet;
+  if(t.src==='cash')return `${who} parked €${t.stake} at ${S.cfg.cash}% a year instead of trading ${t.ticker}, for the same time as your trade. It has earned about €${(pl(t)?.net||0).toFixed(2)} so far.`;
+  else if(st&&!o.length)bet=`${st.side>0?'bought':'short-sold'} ${nm} shares, betting the price would ${st.side>0?'rise':'fall'}`;
+  else if(o.length===2&&o.every(l=>l.side>0)&&o[0].kind!==o[1].kind)bet=`bet that ${nm} would make a big move, up or down, by ${shortD(o[0].exp)}`;
+  else{const l=o[0]||{};bet=l.side>0?`bet that ${nm} would ${l.kind==='call'?'rise above':'fall below'} $${l.K} by ${shortD(l.exp)}`:`sold an option that pays off if ${nm} stays ${l.kind==='call'?'below':'above'} $${l.K} until ${shortD(l.exp)}`;if(o.length>2||(o.length===2&&!(o[0].kind!==o[1].kind)))bet+=' (plus other legs)'}
+  const r=pl(t),S1=t.closed?t.closed.S:px(t.ticker),mv=S1!=null&&t.src!=='cash'?` ${t.ticker} went from $${t.S0} to $${(+S1).toFixed(2)} (${pctS((S1/t.S0-1)*100)}).`:'';
+  const res=!r?' There is no price yet to value it.':t.closed?` Closed ${shortD(t.closed.date)}${t.closed.why&&t.closed.why!=='by hand'?` (${t.closed.why})`:''}: ${r.net>=0?'made':'lost'} €${Math.abs(r.net).toFixed(2)}, ${pctS(r.net/t.stake*100)}.`:` Right now it is ${r.net>=0?'up':'down'} about €${Math.abs(r.net).toFixed(2)} (${pctS(r.net/t.stake*100)}), an estimate until it closes.`;
+  const why=t.thesis?` Reason given: ${t.thesis.split(/(?<=[.!?])\s/)[0]}`:'';
+  return `${who} ${bet}, putting in €${t.stake}.${mv}${res}${why}`}
+function card(t){const r=pl(t),k=whoOf(t),o=t.legs.filter(isOpt),what=t.src==='cash'?'cash':o.length?o.map(l=>`${l.side>0?'':'sold '}${l.K} ${l.kind}`).join(' + ')+' · '+shortD(o[0].exp):'shares';
+  return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}</div>
+  <div class="t2">${esc(what)} · ${t.closed?'closed':'open'}${t.void?' · voided':''}${t.needsClose?' · needs expiry close':''}</div></div>
+  <div class="pl ${r?.net<0?'negc':'pos'}">${r?eur(r.net):'—'}<div class="t2">${r?pctS(r.net/t.stake*100):'needs price'}</div></div></summary>
+  <div class="body"><p class="plain">${esc(plain(t))}</p><details><summary class="note" style="cursor:pointer;min-height:40px;font-weight:600">Full details</summary>${row(t)}</details></div></details>`}
+function renderHistory(){const tv=S.tv,keys=Object.keys(WHO);
+  $('#tWho').innerHTML=keys.map(k=>`<button class="ghost who" data-who="${k}" aria-pressed="${tv.who.includes(k)}"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</button>`).join('');
+  $('#tStat').innerHTML=[['open','Open'],['closed','Closed'],['all','All']].map(([k,l])=>`<button data-stat="${k}" aria-pressed="${tv.stat===k}">${l}</button>`).join('');
+  const list=S.trades.filter(t=>tv.who.includes(whoOf(t))&&(tv.stat==='all'||(tv.stat==='open')===!t.closed));
+  $('#tSum').innerHTML=tv.who.filter(k=>k!=='copies').map(k=>{const ts=S.trades.filter(t=>whoOf(t)===k&&!t.void),rs=ts.map(pl).filter(Boolean),tot=rs.reduce((a,r)=>a+r.net,0),cl=ts.filter(t=>t.closed),w=cl.filter(t=>pl(t)?.net>0).length;
+    return `<div><span class="t2"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</span><b class="${tot<0?'negc':'pos'}">${eur(tot)}</b><span class="note">${ts.length} trade${ts.length===1?'':'s'} · ${ts.length-cl.length} open${cl.length?` · ${Math.round(w/cl.length*100)}% won`:''}</span></div>`}).join('');
+  const by={};for(const t of list.slice().sort((a,b)=>(tOpen(b)-tOpen(a))))(by[t.opened]??=[]).push(t);
+  $('#trades').innerHTML=Object.entries(by).map(([d,ts])=>`<div class="day">${esc(new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}))}</div>${ts.map(card).join('')}`).join('')||'<p class="note">No trades match. Log one on the Board, run the Claude investors, or change the filters above.</p>'}
+$('#trades').addEventListener('toggle',e=>{const c=e.target.closest?.('[data-card]');if(c&&e.target===c)(c.open?openCards.add(c.dataset.card):openCards.delete(c.dataset.card))},true);
+/* ---------- views ---------- */
+const VIEWS=['board','trades','news','more'];
+function view(v){if(!VIEWS.includes(v))v='board';document.querySelectorAll('[data-view]').forEach(x=>x.hidden=x.dataset.view!==v);
+  document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===v?'page':'false'));// the address only seeds the first view; writing it back can race with the viewer, so keep it in sync quietly
+  try{history.replaceState(null,'','#'+v)}catch(e){}}
 const TAGS=['Thesis right','Thesis wrong','IV crush','Bad timing','Sized too big','Lucky','Exit too early','Held too long'];
 const ruleText=r=>(r.trigger.type==='each_trade'?'Copies each of your trades: ':`When ${r.trigger.ticker==='*'?'any ticker on your list':r.trigger.ticker} ${r.trigger.pct<0?'drops':'rises'} ${Math.abs(r.trigger.pct)}% or more in a day (daily close vs previous close): `)+
   r.legs.map(g=>`${g.side==='short'?'sell':'buy'} ${g.kind==='stock'?'shares':`a ${g.kind} at ${g.strikePct||100}% of the price`}${g.days?`, expiring the first Friday at least ${g.days} calendar days out (today that is ${nextFri(addDays(g.days))})`:', same expiry as your trade'}`).join(' + ')+` · stake €${r.stake||S.stake}`;
@@ -586,10 +631,13 @@ $('#trades').addEventListener('change',e=>{const tg=e.target.dataset.tag;if(tg){
 });
 document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el)return;const s=el.dataset.s;
   if(s){S.show=S.show.includes(s)?S.show.filter(x=>x!==s):[...S.show,s];render();save();return}
+  const tb=el.dataset.tab;if(tb){view(tb);scrollTo(0,0);return}
+  const wh=el.dataset.who;if(wh){S.tv.who=S.tv.who.includes(wh)?S.tv.who.filter(x=>x!==wh):[...S.tv.who,wh];render();save();return}
+  const sk=el.dataset.stat;if(sk){S.tv.stat=sk;render();save();return}
   const md=el.dataset.model;if(md){S.models=S.models.includes(md)?S.models.filter(x=>x!==md):[...S.models,md];render();save();return}
-  const nw=el.dataset.news;if(nw){const [tk,d]=nw.split('|');$('#nTk').value=tk;$('#nD').value=d>today()?today():d;drawWhy(tk+'|'+$('#nD').value);$('#news').scrollIntoView({behavior:'smooth'});return}
+  const nw=el.dataset.news;if(nw){view('news');const [tk,d]=nw.split('|');$('#nTk').value=tk;$('#nD').value=d>today()?today():d;drawWhy(tk+'|'+$('#nD').value);scrollTo(0,0);return}
   const mk=el.dataset.m;if(mk){S.metric=mk;render();save();return}
-  const go=el.dataset.go;if(go==='refresh'){$('#refresh').click();return}if(go){if(go==='data')$('#dataD').open=true;$('#'+go).scrollIntoView({behavior:'smooth'});return}
+  const go=el.dataset.go;if(go==='refresh'){$('#refresh').click();return}if(go){view(go==='data'?'more':go==='log'?'board':go);if(go==='data')$('#dataD').open=true;$('#'+go).scrollIntoView({behavior:'smooth'});return}
   const c=el.dataset.close;if(c){const t=S.trades.find(x=>x.id===c),p=t.src==='cash'?t.S0:px(t.ticker);if(p==null){$('#boardNote').textContent='Add a price for '+t.ticker+' first.';return}
     if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent=`Tap again to close at ${p}`;return}const at=Date.now();
     // your exit closes its copies too (except the fixed-exit copy), so lanes compare the same holding period
@@ -600,7 +648,6 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   const uv=el.dataset.unvoid;if(uv){for(const x of S.trades)if(x.id===uv||x.parent===uv)delete x.void;render();save();return}
   const rt=el.dataset.rt;if(rt){const r=S.rules.find(x=>x.id===rt);r.on=!r.on;render();save();return}
   const rd=el.dataset.rd;if(rd){S.rules=S.rules.filter(x=>x.id!==rd);render();save()}});
-$('#filt').onchange=render;
 $('#copyJ').onclick=()=>navigator.clipboard.writeText(JSON.stringify(exportObj(),null,1)).then(()=>$('#copyJ').textContent='Copied ✓',()=>{$('#json').value=JSON.stringify(exportObj(),null,1);$('#importNote').textContent='Copy was blocked; the JSON is in the box above. Select it all and copy.'});
 $('#dlJ').onclick=()=>dl.save({filename:'nulledge-'+today()+'.json',data:JSON.stringify(exportObj(),null,1)}).then(()=>$('#importNote').textContent='Saved.',e=>$('#importNote').textContent=e.code==='declined'?'Download cancelled.':e.code==='host_unavailable'?'This app can’t save files; use Copy JSON instead.':'Download unavailable here; use Copy JSON.');
 // closed, non-voided trades for a spreadsheet: one row each, attribution in €
@@ -618,7 +665,7 @@ $('#checkJ').onclick=()=>{const b=$('#checkJ');
     $('#importNote').textContent=`Looks valid: ${d.trades.length} trades, ${(d.rules||[]).length} rules${meta?`, exported ${meta.exportedAt}, version ${meta.version}`:', old format without version'}. This replaces your current ${S.trades.length} trades. Tap "Replace my data" to confirm.`}
   catch(e){pending=null;b.dataset.sure='';b.textContent='Check pasted JSON';$('#importNote').textContent='Not imported: '+(e instanceof SyntaxError?'the text isn’t valid JSON (was it cut off?).':e.message)}};
 $('#json').addEventListener('input',()=>{pending=null;$('#checkJ').dataset.sure='';$('#checkJ').textContent='Check pasted JSON'});
-render();
+render();view(location.hash.slice(1));
 }
 </script>
 </body></html>
