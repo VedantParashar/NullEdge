@@ -27,5 +27,12 @@ const late={...me,id:'late',legs:[{...me.legs[0],exp:'2026-12-12'}],closed:null}
 console.log('nv', neutralVol('SNDK').toFixed(3));
 S.names.SNDK='SanDisk Corp.';for(const x of S.trades.filter(x=>['me','straddle','hold','house','cash'].includes(x.src)).slice(0,5))console.log('PLAIN',x.src,'|',plain(x));
 S.tv.stat='open';renderHistory();console.log('history ok');
+// off-hours bot trade → pending → filled at next open
+const sun=Date.parse('2026-12-06T19:27:00Z'),fri=Date.parse('2026-12-04T16:39:00Z');
+console.log('open fri 11:39 NY', marketOpen(fri), '| open sun', marketOpen(sun), '| next', nextSession(sun), '| mon 9:29 NY', marketOpen(Date.parse('2026-12-07T14:29:00Z')), '| mon 9:30', marketOpen(Date.parse('2026-12-07T14:30:00Z')), '| xmas', marketOpen(Date.parse('2026-12-25T16:00:00Z')), '| xmas eve 13:30', marketOpen(Date.parse('2026-12-24T18:30:00Z')));
+const g={id:'g1',src:'c:opus',ticker:'GOOGL',S0:285.39,stake:20,fx:.92,opened:'2026-12-06',openedAt:sun,thesis:'x',legs:[{kind:'stock',side:1,K:0,exp:'2027-06-04',prem:285.39,iv:0}]};
+S.trades.push(g);g.pending=nextSession(sun);console.log('pending pl', pl(g), '|', plain(g).slice(0,90));
+S.hist.GOOGL=[{d:'2026-12-04',o:290,c:285.39},{d:'2026-12-07',o:281.1,c:283}];S.px.GOOGL={c:283,prev:285.39,d:'2026-12-07'};fillPending();
+console.log('filled', g.S0, g.opened, new Date(g.openedAt).toISOString(), 'pnl', pl(g).net.toFixed(2));
 }`);
 eval(js);
