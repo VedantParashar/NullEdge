@@ -1,6 +1,6 @@
 const h=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');let js=h.split('<script>').pop().split('</script>')[0].trim();
 const el=()=>new Proxy({value:'',dataset:{},contains:()=>false,addEventListener(){},scrollIntoView(){},blur(){}},{get:(o,k)=>k in o?o[k]:(k==='textContent'||k==='innerHTML'?'':undefined),set:(o,k,v)=>(o[k]=v,true)});
-global.window={};global.document={addEventListener(){},activeElement:null,visibilityState:'visible',querySelectorAll:()=>[]};global.location={hash:''};global.addEventListener=()=>{};global.scrollTo=()=>{};global.localStorage={getItem:()=>null,setItem(){}};global.navigator={};
+global.window={};global.document={addEventListener(){},activeElement:null,visibilityState:'visible',querySelectorAll:()=>[]};global.location={hash:''};global.ResizeObserver=class{observe(){}};global.history={replaceState(){}};global.addEventListener=()=>{};global.scrollTo=()=>{};global.localStorage={getItem:()=>null,setItem(){}};global.navigator={};
 js=js.replace('const $=s=>document.querySelector(s);','const _els={};const $=s=>_els[s]??=el();');
 js=js.replace(/render\(\);view\(location.hash.slice\(1\)\);\n}$/,`render();
 // --- test scenario ---
@@ -34,5 +34,13 @@ const g={id:'g1',src:'c:opus',ticker:'GOOGL',S0:285.39,stake:20,fx:.92,opened:'2
 S.trades.push(g);g.pending=nextSession(sun);console.log('pending pl', pl(g), '|', plain(g).slice(0,90));
 S.hist.GOOGL=[{d:'2026-12-04',o:290,c:285.39},{d:'2026-12-07',o:281.1,c:283}];S.px.GOOGL={c:283,prev:285.39,d:'2026-12-07'};fillPending();
 console.log('filled', g.S0, g.opened, new Date(g.openedAt).toISOString(), 'pnl', pl(g).net.toFixed(2));
+// benchmark copy, dividends, split, chart maths
+S.hist.SPY=[{d:'2026-12-04',o:734.11,c:728.08},{d:'2026-12-07',o:724.86,c:725.37}];S.px.SPY={c:725.37,prev:728.08,d:'2026-12-07'};
+const j={id:'j1',src:'c:sonnet',ticker:'JPM',S0:319.18,stake:20,fx:.92,opened:'2026-12-04',openedAt:Date.parse('2026-12-04T16:39:00Z'),thesis:'x',legs:[{kind:'stock',side:1,K:0,exp:'2027-06-02',prem:319.18,iv:0}]};
+S.trades.push(j);const sc=spyCopy(j);S.trades.push(sc);console.log('spy pending', sc.pending);fillPending();console.log('spy filled', sc.S0, 'pl', pl(sc).net.toFixed(3));
+S.px.JPM={c:317.85,prev:320.91,d:'2026-12-07'};S.divs.JPM={list:[{d:'2027-01-06',amt:1.5},{d:'2026-12-05',amt:1.4}]};console.log('jpm div', divOf(j).toFixed(4), 'pl', pl(j).net.toFixed(3));
+const sp={id:'s1',src:'me',ticker:'ABC',S0:400,stake:20,fx:1,opened:'2026-12-01',openedAt:0,legs:[{kind:'stock',side:1,K:0,exp:'2027-01-01',prem:400,iv:0}]};S.trades.push(sp);S.hist.ABC=[{d:'2026-12-01',o:100,c:101}];splitFix();console.log('split', sp.split, sp.S0);
+S.eq=['c:sonnet'];console.log('markAt', markAt(j,'2026-12-04').toFixed(3), markAt(j,'2026-12-07').toFixed(3));
+console.log('plain spy:', plain(j).slice(-160));
 }`);
 eval(js);
