@@ -183,7 +183,15 @@ const intrinsic=(kind,S,K)=>kind==='call'?Math.max(S-K,0):kind==='put'?Math.max(
 // bisection between a 5% floor and 300% ceiling; premium below intrinsic (bid/ask noise) gets the default and a flag
 function impliedVol(kind,p,S,K,T){if(kind==='stock'||kind==='cash'||T<=0||!(p>0)||p<intrinsic(kind,S,K))return .5;let lo=.05,hi=3;
   if(p<=bs(kind,S,K,T,lo))return lo;if(p>=bs(kind,S,K,T,hi))return hi;for(let i=0;i<60;i++){const m=(lo+hi)/2;bs(kind,S,K,T,m)>p?hi=m:lo=m}return (lo+hi)/2}
-const ivN=(l,t)=>(t&&!t.closed&&S.volNow?.[t.ticker])||l.ivNow||l.iv;
+// a real price you typed beats the ticker-wide 'vol now' setting, which beats the entry vol
+const ivN=(l,t)=>(t&&!t.closed&&l.mark&&l.ivNow)||(t&&!t.closed&&S.volNow?.[t.ticker])||l.iv;
+// real option price typed from your broker: back out its vol now and apply it to every open trade holding that same contract
+function setMark(t,i,p){const l=t.legs[i],S1=px(t.ticker),at=Date.now();if(S1==null)return 'Refresh or type a '+t.ticker+' price first.';
+  if(!(p>0))return 'Type the option price per share, e.g. 3.20.';const T=yrsAt(l.exp,at);if(!T)return 'This option has expired.';
+  if(p<intrinsic(l.kind,S1,l.K)-.005)return `$${p} is below what the option is worth if used right now ($${intrinsic(l.kind,S1,l.K).toFixed(2)} with ${t.ticker} at $${S1}). Check the price or refresh ${t.ticker}.`;
+  const iv=impliedVol(l.kind,p,S1,l.K,T),mark={p,at,S:S1};
+  for(const x of S.trades)if(!x.closed&&!x.void&&x.ticker===t.ticker)x.legs.forEach(g=>{if(g.kind===l.kind&&g.K===l.K&&g.exp===l.exp){g.ivNow=iv;g.mark=mark}});
+  return ''}
 const atm=S=>S>=200?Math.round(S/5)*5:S>=50?Math.round(S):Math.round(S*2)/2;
 const mkLeg=(kind,side,K,exp,S,v,at)=>kind==='stock'?{kind,side,K:0,exp,prem:S,iv:0}:kind==='cash'?{kind,side:1,K:0,exp,prem:0,iv:0}:{kind,side,K,exp,prem:+bs(kind,S,K,yrsAt(exp,at),v).toFixed(2),iv:v,est:true};
 console.assert(Math.abs(bs('call',100,100,.5,.4)-bs('put',100,100,.5,.4))<1e-6,'put-call parity');
@@ -398,16 +406,19 @@ function plain(t){if(t.pending){const when=new Date(nyOpenAt(t.pending)).toLocal
   else if(o.length===2&&o.every(l=>l.side>0)&&o[0].kind!==o[1].kind)bet=`bet that ${nm} would make a big move, up or down, by ${shortD(o[0].exp)}`;
   else{const l=o[0]||{};bet=l.side>0?`bet that ${nm} would ${l.kind==='call'?'rise above':'fall below'} $${l.K} by ${shortD(l.exp)}`:`sold an option that pays off if ${nm} stays ${l.kind==='call'?'below':'above'} $${l.K} until ${shortD(l.exp)}`;if(o.length>2||(o.length===2&&!(o[0].kind!==o[1].kind)))bet+=' (plus other legs)'}
   const r=pl(t),S1=t.closed?t.closed.S:px(t.ticker),fill=t.filledAtOpen?` (Filled at the ${shortD(t.opened)} opening price because the decision was made while the market was closed.)`:'',mv=S1!=null&&t.src!=='cash'?` ${t.ticker} went from $${t.S0} to $${(+S1).toFixed(2)} (${pctS((S1/t.S0-1)*100)}).`:'';
-  const res=!r?' There is no price yet to value it.':t.closed?` Closed ${shortD(t.closed.date)}${t.closed.why&&t.closed.why!=='by hand'?` (${t.closed.why})`:''}: ${r.net>=0?'made':'lost'} €${Math.abs(r.net).toFixed(2)}, ${pctS(r.net/t.stake*100)}.`:` Right now it is ${r.net>=0?'up':'down'} about €${Math.abs(r.net).toFixed(2)} (${pctS(r.net/t.stake*100)}), an estimate until it closes.`;
+  const res=!r?' There is no price yet to value it.':t.closed?` Closed ${shortD(t.closed.date)}${t.closed.why&&t.closed.why!=='by hand'?` (${t.closed.why})`:''}: ${r.net>=0?'made':'lost'} €${Math.abs(r.net).toFixed(2)}, ${pctS(r.net/t.stake*100)}.`:` Right now it is ${r.net>=0?'up':'down'} about €${Math.abs(r.net).toFixed(2)} (${pctS(r.net/t.stake*100)}), ${t.legs.some(l=>l.mark&&fmtD(new Date(l.mark.at))===today())?'based on the real option price you entered today':'an estimate until it closes'}.`;
   const why=t.thesis?` Reason given: ${t.thesis.split(/(?<=[.!?])\s/)[0]}`:'';
   const dv=r?.div>0.005?` That includes about €${r.div.toFixed(2)} in dividends.`:'';
   const sp=S.trades.find(x=>x.parent===t.id&&x.src==='spy'),spr=sp&&pl(sp),cmp=spr&&r?` The same €${t.stake} in the S&P 500 would be ${spr.net>=0?'up':'down'} €${Math.abs(spr.net).toFixed(2)}, so this trade is ${r.net>=spr.net?'beating':'behind'} the market by €${Math.abs(r.net-spr.net).toFixed(2)}.`:'';
   return `${who} ${bet}, putting in €${t.stake}.${fill}${mv}${res}${dv}${cmp}${why}`}
+function markForm(t){if(t.closed||t.pending||t.void||t.src==='spy')return '';return t.legs.map((l,i)=>!isOpt(l)?'':`<div class="mk"><label for="mk_${t.id}_${i}">Real price now, ${l.K} ${l.kind} ${shortD(l.exp)} ($ per share, from your broker)</label>
+  <div class="row"><input id="mk_${t.id}_${i}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${l.mark?l.mark.p:'e.g. 3.20'}" style="flex:1;min-width:0"><button class="ghost" data-mark="${t.id}|${i}">Use</button></div>
+  <div class="note">${l.mark?`Last real price $${l.mark.p} at ${new Date(l.mark.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (stock $${l.mark.S}, vol ${Math.round(l.ivNow*100)}%). Between updates the app estimates from that.`:'Without one, the app estimates the option from the entry price.'}</div></div>`).join('')}
 function card(t){const r=pl(t),k=whoOf(t),o=t.legs.filter(isOpt),what=t.src==='cash'?'cash':o.length?o.map(l=>`${l.side>0?'':'sold '}${l.K} ${l.kind}`).join(' + ')+' · '+shortD(o[0].exp):'shares';
   return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}</div>
   <div class="t2">${esc(what)} · ${t.pending?'waiting for the market to open':t.closed?'closed':'open'}${t.void?' · voided':''}${t.needsClose?' · needs expiry close':''}</div></div>
   <div class="pl ${r?.net<0?'negc':'pos'}">${r?eur(r.net):'—'}<div class="t2">${r?pctS(r.net/t.stake*100):t.pending?'pending':'needs price'}</div></div></summary>
-  <div class="body"><p class="plain">${esc(plain(t))}</p><details><summary class="note" style="cursor:pointer;min-height:40px;font-weight:600">Full details</summary>${row(t)}</details></div></details>`}
+  <div class="body"><p class="plain">${esc(plain(t))}</p>${markForm(t)}<details><summary class="note" style="cursor:pointer;min-height:40px;font-weight:600">Full details</summary>${row(t)}</details></div></details>`}
 function renderHistory(){const tv=S.tv,keys=Object.keys(WHO);
   $('#tWho').innerHTML=keys.map(k=>`<button class="ghost who" data-who="${k}" aria-pressed="${tv.who.includes(k)}"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</button>`).join('');
   $('#tStat').innerHTML=[['open','Open'],['closed','Closed'],['all','All']].map(([k,l])=>`<button data-stat="${k}" aria-pressed="${tv.stat===k}">${l}</button>`).join('');
@@ -717,6 +728,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   const tb=el.dataset.tab;if(tb){view(tb);scrollTo(0,0);return}
   const wh=el.dataset.who;if(wh){S.tv.who=S.tv.who.includes(wh)?S.tv.who.filter(x=>x!==wh):[...S.tv.who,wh];render();save();return}
   const eqk=el.dataset.eq;if(eqk){S.eq=S.eq.includes(eqk)?S.eq.filter(x=>x!==eqk):[...S.eq,eqk];render();save();return}
+  const mkk=el.dataset.mark;if(mkk){const [id,i]=mkk.split('|'),t=S.trades.find(x=>x.id===id),inp=$(`#mk_${id}_${i}`),err=setMark(t,+i,+inp.value);
+    if(err){inp.closest('.mk').querySelector('.note').textContent=err;return}openCards.add(id);render();save();return}
   const sk=el.dataset.stat;if(sk){S.tv.stat=sk;render();save();return}
   const md=el.dataset.model;if(md){S.models=S.models.includes(md)?S.models.filter(x=>x!==md):[...S.models,md];render();save();return}
   const nw=el.dataset.news;if(nw){view('news');const [tk,d]=nw.split('|');$('#nTk').value=tk;$('#nD').value=d>today()?today():d;drawWhy(tk+'|'+$('#nD').value);scrollTo(0,0);return}

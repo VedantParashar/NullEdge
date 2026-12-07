@@ -15,6 +15,7 @@ NullEdge is a paper-trading options tracker that runs as a Claude artifact. Log 
 - **Portfolio over time:** a Board chart of each trader's total profit or loss per market day. Pick one trader to add the S&P line.
 - **Bot stakes:** each Claude investor sizes a position between a min and max you set (default €50–100, More → Costs and limits), based on its conviction.
 - **Dividends and splits:** cash dividends with an ex-date while you hold the shares are added to P&L (from the Bigdata.com tearsheet; SPY uses a yield setting). A stock split after entry is detected from price history and rescales the entry price and strikes.
+- **Real option prices:** type the current price of an option from your broker on its trade card. The app backs out the volatility from it and uses it for every open trade holding that same contract, so the value matches the market at that moment. Between updates it estimates from there.
 - **Comparison lanes:** every trade you log is copied by Coin flip, Cash, Just own the stock, Straddle, Do the opposite, Momentum, Fade the move, Your trade with exits (take-profit/stop), and The house (sells what you bought, Reg-T style margin).
 - **Custom rules in words:** triggers on daily moves or on each of your trades. Each rule gets a dry run, a cooldown, a max number of open trades, and a freshness check on prices.
 - **Valuation:** Black-Scholes with implied vol backed out of the entry premium (5–300% clamps, minimum one trading hour before expiry). A per-ticker "vol now" setting applies to every lane. P&L is split into stock price, time decay, volatility and costs.
@@ -27,6 +28,6 @@ NullEdge is a paper-trading options tracker that runs as a Claude artifact. Log 
 - `tests/logic.test.js`: Node check of the pricing, strategy, rule and settlement logic (`node tests/logic.test.js`)
 
 ## Known shortcuts
-- Expiry is assumed at 22:00 Berlin time (the US close). Interest rates are ignored; option values are model estimates, not market quotes.
+- Expiry is assumed at 22:00 Berlin time (the US close). Interest rates are ignored; option values are model estimates unless you type a real price.
 - One EUR/USD rate per trade (from the screenshot or the setting); P&L in €.
 - Margin is Reg-T style. Long legs inside a credit trade get no margin offset.
