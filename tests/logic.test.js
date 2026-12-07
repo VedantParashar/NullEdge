@@ -46,5 +46,8 @@ console.log('plain spy:', plain(j).slice(-160));
 const o1={id:'o1',src:'me',ticker:'NVDA',S0:140,stake:20,fx:1,opened:'2026-12-07',openedAt:Date.now()-3600e3,legs:[{kind:'call',side:1,K:145,exp:'2027-01-15',prem:5,iv:.5}]},o2={...o1,id:'o2',src:'flip',legs:[{...o1.legs[0]}]};
 S.trades.push(o1,o2);S.px.NVDA={c:142,prev:140,d:today(),at:Date.now()};console.log('mark err', setMark(o1,0,.5));const mErr=setMark(o1,0,6.4);
 const v=bs('call',142,145,yrsAt('2027-01-15'),ivN(o1.legs[0],o1));if(mErr||Math.abs(v-6.4)>.02||o2.legs[0].ivNow!==o1.legs[0].ivNow)throw new Error('mark failed '+mErr+' '+v);console.log('mark ok', v.toFixed(2), (o1.legs[0].ivNow*100).toFixed(0)+'%');
+// short-term expiries (run relative to the real today)
+console.log('shortExp', today(), shortExp('SPY',0), shortExp('SPY',5), shortExp('NVDA',0), shortExp('NVDA',5), shortExp('NVDA',7));
+for(const [tk,d] of [['SPY',0],['SPY',6],['NVDA',0],['NVDA',3],['NVDA',7]]){const e=shortExp(tk,d);if(e<today()||e>addDays(7)||!tradingDay(e))throw new Error('bad expiry '+tk+d+e)}
 }`);
 eval(js);
