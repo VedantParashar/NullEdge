@@ -66,7 +66,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
       <div><label for="fT">Ticker</label><input id="fT" autocapitalize="characters"></div>
       <div><label for="fS">Stock price at entry</label><input id="fS" type="number" step="any" inputmode="decimal"></div>
       <div><label for="fK">Total stake, € (all legs)</label><input id="fK" type="number" step="any" inputmode="decimal"></div>
-      <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option><option value="claude">Claude</option></select></div>
+      <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option></select></div>
       <div><label for="fD">Opened on</label><input id="fD" type="date"></div>
       <div><label for="fFx">€ per $ at open</label><input id="fFx" type="number" step="any" inputmode="decimal"></div>
     </div>
@@ -183,7 +183,7 @@ console.assert(Math.abs(bs('put',89.66,90,.02,impliedVol('put',7.42,89.66,90,.02
 console.assert(nextFri('2026-12-07')==='2026-12-11'&&nextFri('2026-12-11')==='2026-12-11','next friday');
 
 /* ---------- state ---------- */
-const BUILT={me:['You','Your own trades.'],'c:opus':['Claude Opus','Long-term investor run by Claude Opus; never sees your trades.'],'c:sonnet':['Claude Sonnet','Long-term investor run by Claude Sonnet; never sees your trades.'],'c:haiku':['Claude Haiku','Long-term investor run by Claude Haiku; never sees your trades.'],claude:['Claude (earlier)','Claude picks from before the investors were split by model.'],
+const BUILT={me:['You','Your own trades.'],'c:opus':['Claude Opus','Long-term investor run by Claude Opus; never sees your trades.'],'c:sonnet':['Claude Sonnet','Long-term investor run by Claude Sonnet; never sees your trades.'],'c:haiku':['Claude Haiku','Long-term investor run by Claude Haiku; never sees your trades.'],
   random:['Coin flip','Same ticker, expiry and stake as your trade, but a random call or put at the money.'],
   cash:['Cash','Stays out and earns the cash rate below on the same stake for the same time.'],
   hold:['Just own the stock','Puts the stake into shares until your expiry.'],
@@ -230,7 +230,7 @@ function pl(t){if(t.pending)return null;
   const S1=t.closed?(t.closed.S??null):px(t.ticker);if(!t.closed&&S1==null)return null;
   const u=units(t),V=t.closed?t.closed.V:valAt(t,S1),slip=S.cfg.slip/100,opt=t.legs.filter(isOpt);
   const fx=fxOf(t),exitSlip=t.closed?.auto||S1==null?0:fx*u*opt.reduce((a,l)=>a+bs(l.kind,S1,l.K,yrsAt(l.exp,t.closed?.at),ivN(l,t)),0)*slip;
-  const costs=fx*u*opt.reduce((a,l)=>a+l.prem,0)*slip+exitSlip+S.cfg.fee*t.legs.length*(t.closed?.auto?1:2);
+  const costs=fx*u*opt.filter(l=>l.est).reduce((a,l)=>a+l.prem,0)*slip+exitSlip+S.cfg.fee*t.legs.length*(t.closed?.auto?1:2);
   return {net:fx*u*(V-net(t))-costs,costs,state:t.closed?(t.legs.some(l=>l.est)?'Est. premium':'Realized'):'Marked'}}
 // where the move came from: stock price, time decay, volatility change (per trade, before costs)
 function attrib(t){if(t.pending)return null;const S1=t.closed?t.closed.S:px(t.ticker);if(S1==null||t.src==='cash')return null;const at=t.closed?.at??Date.now(),u=units(t),T0=tOpen(t);let p=0,ti=0,vo=0;
@@ -241,7 +241,12 @@ function attrib(t){if(t.pending)return null;const S1=t.closed?t.closed.S:px(t.ti
 let docRef=null,loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
 const exportObj=()=>({app:'nulledge',version:2,exportedAt:new Date().toISOString(),data:S});
 let dirty=false;
-function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;const json=JSON.stringify(S);try{localStorage.setItem('nulledge',json)}catch(e){}
+// prices are re-fetchable: keep ~4 months per ticker still in use, and the 40 newest news explanations
+function prune(){const keep=new Set([...S.watch,...S.trades.filter(t=>!t.closed||t.pending||t.needsClose).map(t=>t.ticker)]);
+  for(const k of Object.keys(S.hist))keep.has(k)?S.hist[k]=S.hist[k].slice(-90):delete S.hist[k];
+  const w=Object.keys(S.why);if(w.length>40)for(const k of w.slice(0,w.length-40))delete S.why[k]}
+function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;prune();const json=JSON.stringify(S);
+  if(json.length>220000)$('#syncNote').textContent=`Your saved data is getting large (${Math.round(json.length/1024)} KB of 256 KB). Export a JSON backup, then void or delete old copies.`;try{localStorage.setItem('nulledge',json)}catch(e){}
   if(docRef)saving=saving.then(()=>docRef.set({json,at:S.updatedAt})).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'})}
 function save(){if(!loaded)return;S.updatedAt=Date.now();dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,700)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush()});
@@ -264,6 +269,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
   loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
+  if(S.trades.some(t=>t.src==='claude')){S.trades=S.trades.filter(t=>t.src!=='claude');S.show=S.show.filter(x=>x!=='claude');dirty=true}
   for(const t of S.trades)if(t.src?.startsWith('c:')&&!t.closed&&!t.void&&!t.pending&&!t.filledAtOpen&&!marketOpen(tOpen(t))){t.pending=nextSession(tOpen(t));t.wasOffHours=true;dirty=true}
   fillPending();autoClose();render();if(dirty)flush();
 })();
@@ -349,12 +355,12 @@ function row(t){const r=pl(t),a=attrib(t),desc=t.legs.map(l=>l.kind==='cash'?'ca
   ${a?`<div class="note">from stock price ${eur(a.p)} · time decay ${eur(a.t)} · volatility ${eur(a.v)}${r?.costs?` · costs ${eur(-r.costs)}`:''}</div>`:''}${t.thesis?`<div class="why">${esc(t.thesis)}</div>`:''}${t.claude?`<details><summary class="note" style="cursor:pointer;min-height:36px">${t.model?esc(t.model.applied&&t.model.applied!==t.model.asked?'answered by '+t.model.applied+' (asked '+t.model.asked+') · ':''):''}Why Claude picked this (${esc(t.claude.confidence)} confidence, looked at ${esc((t.claude.considered||[]).join(', '))})</summary><p class="note">Trend: ${esc(t.claude.trend)}</p><p class="note">Risks: ${esc(t.claude.risks)}</p>${srcLinks(t.claude.src||[])}</details>`:''}</div>
   <div class="num ${r?.net<0?'negc':'pos'}">${eur(r?.net)}<div class="note">${r?`<span class="st">${r.state}</span> ${(r.net/t.stake*100).toFixed(0)}%`:'needs price'}</div></div>
   <div class="acts">
-  ${t.closed&&(t.src==='me'||t.src==='claude'||t.src.startsWith('c:')||t.src.startsWith('r:'))?`<select data-tag="${t.id}" aria-label="Post-mortem" style="width:auto;min-height:36px;font-size:14px"><option value="">Post-mortem…</option>${TAGS.map(x=>`<option${t.tag===x?' selected':''}>${x}</option>`).join('')}</select>`:''}
+  ${t.closed&&(t.src==='me'||t.src.startsWith('c:')||t.src.startsWith('r:'))?`<select data-tag="${t.id}" aria-label="Post-mortem" style="width:auto;min-height:36px;font-size:14px"><option value="">Post-mortem…</option>${TAGS.map(x=>`<option${t.tag===x?' selected':''}>${x}</option>`).join('')}</select>`:''}
   <button class="ghost" data-news="${esc(t.ticker)}|${esc(t.closed?.date||today())}">News</button>${t.closed?'':`<button class="ghost" data-close="${t.id}">Close at current price</button>`}${t.void?`<button class="ghost" data-unvoid="${t.id}">Restore</button>`:`<button class="ghost" data-del="${t.id}">${!t.closed&&t.opened===today()?'Delete (typo)':'Void'}${t.src==='me'?' with copies':''}</button>`}</div>${kids(t)}</div>`}
 const kids=t=>{if(t.src!=='me'||S.tv.who.includes('copies'))return '';const k=S.trades.filter(x=>x.parent===t.id);if(!k.length)return '';
   return `<details style="grid-column:1/-1"><summary class="note" style="cursor:pointer;min-height:36px">Copies: ${k.map(x=>`${srcName(x.src)} ${eur(pl(x)?.net)}`).map(esc).join(' · ')}</summary>${k.map(row).join('')}</details>`};
 /* ---------- trade history: one card per trade, plain story first, full details on demand ---------- */
-const WHO={me:['You','var(--ink)'],'c:opus':['Opus','#00a862'],'c:sonnet':['Sonnet','#2b6cb0'],'c:haiku':['Haiku','#d97706'],other:['Rules & older','#8a8f94'],copies:['Comparison copies','#b8bcc0']};
+const WHO={me:['You','var(--ink)'],'c:opus':['Opus','#00a862'],'c:sonnet':['Sonnet','#2b6cb0'],'c:haiku':['Haiku','#d97706'],other:['Your rules','#8a8f94'],copies:['Comparison copies','#b8bcc0']};
 const whoOf=t=>WHO[t.src]?t.src:t.parent?'copies':'other';
 const openCards=new Set();
 const pctS=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
