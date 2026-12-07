@@ -1,0 +1,154 @@
+NULLEDGE - WHAT IT CAN DO AND WHAT MAKES IT DIFFERENT
+=====================================================
+Last updated: 7 December 2026
+
+NullEdge is a paper-trading desk for US stocks and options. You log your own
+trades in plain words or from a screenshot, and it tracks them against four
+Claude AI investors, the S&P 500 and a set of simple comparison strategies.
+No real money is ever involved.
+
+Live app: https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt (opens in Claude,
+also on iPhone through the Claude app)
+
+
+1. LOGGING YOUR TRADES
+----------------------
+- Words to trade: type "SNDK 90 put expiring 11 Dec, paid 7.42, stock at
+  89.66, EUR 20" and Claude turns it into a structured trade. You see a
+  preview with any unclear points flagged before anything is saved.
+- Screenshot reader: upload a screenshot of an order ticket or open position
+  from XTB, Trade Republic, IBKR or similar. Claude reads ticker, strike,
+  expiry, premium and size into the same preview form. It fills in the
+  stock price and EUR/USD rate on the open date from price history.
+- Fill in by hand: a form for calls, puts and shares, with several legs for
+  spreads and straddles.
+- Real option prices: type the current option price from your broker on any
+  open trade. The app works out the volatility implied by that price and
+  uses it for every open trade holding the same contract.
+- Costs: slippage (only on estimated prices), a fee per leg, and the EUR/USD
+  rate, all set by you.
+
+
+2. THE CLAUDE INVESTORS (AI BOTS)
+---------------------------------
+Four bots, each running its own portfolio. None of them ever sees your
+trades.
+
+- Claude Opus: long-term investor.
+- Claude Sonnet: long-term investor.
+- Claude Haiku: long-term investor.
+- Opus Short-term: trades lasting 7 days at most, shares or options,
+  same-day (0DTE) options included. SPY, QQQ and IWM get daily expiries;
+  other stocks expire this Friday or next.
+
+Each run, every bot:
+  1. Reviews what it holds (price trend, volatility, headlines, upcoming
+     earnings) and decides to hold or sell, with a reason.
+  2. Names 3-4 candidate tickers from today's market news.
+  3. Researches them and opens at most one new position, or passes.
+Rules they follow:
+  - They only trade while the US market is open (09:30-16:00 New York,
+    with 2026-27 holidays and early closes). Trades from closed hours are
+    turned into orders that fill at the next open.
+  - Prices must come from today's session; no stale prices.
+  - Stake between a min and max you set (default EUR 50-100), sized by the
+    bot's own conviction.
+  - At most 6 open positions per bot.
+  - Every trade stores the thesis, risks, exit plan, confidence and the
+    news headlines it used.
+
+
+3. BENCHMARKS AND COMPARISON STRATEGIES
+---------------------------------------
+- S&P 500 twin: every trade by you or a bot gets a copy that puts the same
+  money into SPY on the same day and closes when the original closes.
+  Every trade card says whether it is beating or behind the market.
+- Comparison lanes copy each trade you log: coin flip, cash, just own the
+  stock, straddle, do the opposite, fade the move, and your trade with
+  fixed take-profit/stop-loss exits.
+- Custom rules in words: e.g. "buy a 30-day call whenever SNDK drops 5% in
+  a day". Each rule gets a dry run, a cooldown and an open-trade limit.
+
+
+4. TRACKING AND REVIEW
+----------------------
+- Board: leaderboard by net EUR, return %, win rate or profit factor, with
+  realised and open P&L shown separately.
+- Portfolio over time: a chart of each trader's total profit or loss per
+  market day; pick one trader to add the S&P line.
+- Trades tab: every trade by date for you and each bot, filterable, with a
+  short plain-English explanation and the full details one tap away.
+- Option valuation: Black-Scholes with the volatility implied by the entry
+  price (5-300% limits), and a split of P&L into price, time and volatility.
+- Dividends: cash dividends with an ex-date while you hold the shares are
+  added to P&L.
+- Stock splits: detected from price history; entry price and strikes are
+  rescaled automatically.
+- Automatic closing at expiry or the planned exit date.
+
+
+5. NEWS AND RESEARCH
+--------------------
+- Headlines for any ticker or the whole market on any day.
+- "Why did it move?": Claude explains a day's move from that day's news.
+- Calendar of upcoming earnings and high-impact US economic releases.
+
+
+6. DATA AND PLATFORM
+--------------------
+- Runs as one HTML page inside Claude, on desktop and iPhone; no install,
+  no server, no account beyond Claude.
+- Data is saved privately per user and syncs across devices.
+- JSON export and import (versioned and checked), CSV export.
+- Market data from the Bigdata.com connector.
+- Daily push reminder on weekdays at 18:03 Berlin time to refresh and run
+  the bots.
+
+
+7. WHAT SEPARATES NULLEDGE FROM SIMILAR SERVICES
+------------------------------------------------
+The space has three kinds of products. NullEdge borrows from each but
+combines them in a way none of them do.
+
+Broker paper accounts (IBKR, thinkorswim paperMoney, Webull, Investopedia
+simulator):
+  They give you fake money and real prices. They do not compare you with
+  anything, do not explain trades in plain words, and need an account and
+  an app per broker. NullEdge tracks the trades you practise anywhere, in
+  one place, against a benchmark.
+
+Trading journals with AI (TradesViz, TradeZella, JournalPlus, Trade Codex
+and others):
+  They log trades and let you ask AI questions about your own history.
+  They answer "how did I do?", not "would I have done better doing
+  something else?". NullEdge answers the second question: every trade has
+  an S&P twin and a set of counterfactual copies, and the AI is a
+  competitor, not only a coach.
+
+AI trading competitions (for example Nof1's Alpha Arena, which pits AI
+models against each other with real money):
+  You watch the models; you cannot join. NullEdge puts you in the same
+  league table as the models, with the same stake size, the same market
+  hours and the same benchmark.
+
+What only NullEdge does, as far as we know:
+  - You vs four Claude bots vs the S&P 500 vs simple strategies, all on
+    the same money and the same days, in one league table.
+  - Bots that are independent of you: they never see your trades, so the
+    comparison is fair.
+  - A long-term style and a short-term (0-7 day, 0DTE) style from the same
+    model, so you can see which horizon the AI handles better.
+  - Logging by plain words or screenshot from any broker, including ones
+    without options paper trading (such as XTB demo accounts).
+  - Every trade explained in plain English, including whether it beat the
+    market.
+  - Free, private, and runs entirely inside Claude on a phone.
+
+Honest limits:
+  - Option prices are model estimates unless you type real ones; there is
+    no live options data feed.
+  - Bots act only when you tap "Run the Claude investors"; they do not run
+    in the background.
+  - Expired trades settle on the next refresh using the closing price.
+  - Paper results ignore real-world issues like partial fills and
+    liquidity, so real trading will be worse.

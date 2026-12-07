@@ -5,6 +5,8 @@ NullEdge is a paper-trading options tracker that runs as a Claude artifact. Log 
 **Paper trading only. Not investment advice.**
 
 ## What it does
+Full feature list and how NullEdge compares with other services: [FEATURES.txt](FEATURES.txt)
+
 - **Words → trades:** Claude parses "SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20" into a structured preview. You see warnings for guesses, non-Friday expiries and premium-vs-stake mix-ups before anything is saved.
 - **Screenshot reader:** upload a screenshot of a broker order ticket or position (XTB, Trade Republic, IBKR...). Claude reads it into the same preview, works out the per-share premium from the break-even if needed, and flags every guess.
 - **News tab:** headlines for a ticker or the whole market on any day, a "Why did it move?" explanation from Claude based only on those headlines and that day's economic releases (with numbered sources, saved to your journal), and a "Before you trade" calendar of high- and medium-impact US releases plus earnings dates for your tickers.
