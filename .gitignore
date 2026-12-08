@@ -1,0 +1,20 @@
+# dependencies and builds
+node_modules/
+dist/
+build/
+.cache/
+
+# secrets
+.env
+.env.*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# logs
+*.log
+npm-debug.log*

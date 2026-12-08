@@ -1,96 +1,148 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NullEdge</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: a trader's scoreboard — terse, numeric, honest about losses and costs.
-   IDEA: the race board on a trading floor: every strategy in its own lane.
-   PICTURE: the leaderboard band — lanes of P&L for each strategy you pick.
-   COLOUR and TYPE: signal green band, ink, white; Space Grotesk numbers, Inter text.
-   LAYOUT: board, log a trade, prices, positions, strategies & costs, data; thumb bar on phones. */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f5ee);--mute:light-dark(#555a60,#9db3a7);--line:light-dark(#e3e7e5,#1d3328);--mist:light-dark(#eafaf2,#0d2117);--g:#00a862;--pos:light-dark(#007a47,#3ddc97);--neg:light-dark(#c2273d,#ff7a8a);--warn:light-dark(#8a5a00,#ffcf66)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* NullEdge design system: see CLAUDE.md. Dark only; emerald/coral are for P&L and price moves only. */
+:root{color-scheme:dark;--bg:#0B0E14;--card:#131722;--card2:#1A1F2C;--line:#1E2433;--line2:#2A3245;--ink:#E6E9EF;--mute:#8A93A6;--pos:#10B981;--neg:#EF4444;--warn:#F59E0B;--focus:#5B8DEF;--mist:var(--card)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,.num{font-family:"Space Grotesk",system-ui,sans-serif}h2{font-size:24px;line-height:1.1;margin:0 0 12px}
-.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1000px;margin:0 auto}.flat{padding-top:0}
-button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
-button.ghost{background:transparent;color:var(--ink)}button:disabled{opacity:.45;cursor:default}
-:focus-visible{outline:3px solid var(--g);outline-offset:2px}
-input,select,textarea{font:16px Inter,sans-serif;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
-textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{color:var(--mute);font-size:14px}
-.pos{color:var(--pos)}.negc{color:var(--neg)}.warn{color:var(--warn);font-size:14px}label{font-size:13px;color:var(--mute);display:block}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{font-weight:650;letter-spacing:-.01em;margin:0}h2{font-size:17px;line-height:1.3;margin:0 0 12px}h3{font-size:15px}
+a{color:var(--ink)}summary{cursor:pointer}
+.band{padding:16px max(4vw,16px) 4px}.wrap{max-width:960px;margin:0 auto}.flat{padding-top:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:12px}
+@media(max-width:600px){.card{padding:16px}}
+button{font-family:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,opacity .15s}
+button:hover{background:#fff}button:disabled{opacity:.45;cursor:default}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}button.ghost:hover{background:var(--card2);border-color:var(--line2)}
+button.ghost[aria-pressed=true]{background:var(--card2);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%;transition:border-color .15s}
+input:hover,select:hover,textarea:hover{border-color:var(--line2)}input:focus-visible,select:focus-visible,textarea:focus-visible{border-color:var(--focus)}
+textarea{min-height:80px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{color:var(--mute);font-size:13px}
+.pos{color:var(--pos)}.negc{color:var(--neg)}.warn{color:var(--warn);font-size:13px}label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+.nowrap{white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.nowrap{white-space:nowrap}#chOwn .ghost[aria-pressed=true]{background:var(--ink);color:var(--bg)}.mk{margin:8px 0}.mk label{font-size:14px}.tier{font-size:14px;font-weight:700;letter-spacing:.02em;margin:14px 0 4px}.ct{border-collapse:collapse;font-size:14px;width:100%}.ct th,.ct td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--line);white-space:nowrap}.ct th{font-weight:600;color:var(--mute)}
-</style></head><body>
-<style>.tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;padding:8px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line)}
-.tabs button{flex:1;max-width:160px;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:44px}.tabs button[aria-current=page]{background:var(--ink);color:var(--bg)}
-@media(max-width:600px){.tabs{padding:6px 8px}.tabs button{max-width:none;font-size:14px;padding:0 4px}}</style>
-<nav class="tabs" aria-label="Sections"><button data-tab="board">Board</button><button data-tab="trades">Trades</button><button data-tab="news">News</button><button data-tab="chart">Chart</button><button data-tab="more">More</button></nav>
-
-<style>
-.board{background:var(--g);color:#0b0b10}.board h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;text-wrap:balance}
-.board .sub{margin:6px 0 18px;font-size:17px}.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #0b0b10;background:transparent;color:#0b0b10;font-size:14px}
-.chip[aria-pressed=true]{background:#0b0b10;color:#fff}
-.lane{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid rgba(11,11,16,.2)}
-.lane b{font-family:"Space Grotesk";font-size:17px}.lane small{display:block;font-size:13px;opacity:.85}
-.track{height:22px;position:relative}.bar{position:absolute;top:0;bottom:0;left:50%;background:#0b0b10;border-radius:4px;transition:width .4s}
-.bar.n{background:#fff;border:1.5px solid #0b0b10}.track::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:1.5px dashed rgba(11,11,16,.5)}
-.lane .num{font-size:20px;font-weight:700;white-space:nowrap;text-align:right}
+/* navigation */
+.tabs{position:sticky;top:0;z-index:5;display:flex;gap:2px;padding:8px max(8px,calc((100% - 960px)/2));background:rgba(11,14,20,.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;max-width:140px;background:transparent;color:var(--mute);border:0;border-radius:8px;min-height:40px;padding:0 4px}
+.tabs button:hover{color:var(--ink);background:var(--card)}.tabs button[aria-current=page]{color:var(--ink);background:var(--card2)}
+/* board: summary, league */
+.brand{font-size:13px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:4px 0 0}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 24px;align-items:end}
+.hero .k{font-size:13px;color:var(--mute)}.hero .v{font-size:36px;font-weight:650;letter-spacing:-.02em;line-height:1.15}
+.hero .side{display:grid;gap:8px;text-align:right}.hero .side div{font-size:13px;color:var(--mute)}.hero .side b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+@media(max-width:600px){.hero{grid-template-columns:1fr}.hero .v{font-size:32px}.hero .side{grid-template-columns:1fr 1fr;text-align:left}}
+.lhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}.lhead h2{margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.chip{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:13px;font-weight:500}
+.chip:hover{color:var(--ink);background:var(--card2);border-color:var(--line2)}.chip[aria-pressed=true]{color:var(--ink);background:var(--card2);border-color:var(--line2)}
+.tier{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:20px 0 2px}
+.lane{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lane b{font-size:15px;font-weight:600}.lane small{display:block;font-size:12px;color:var(--mute)}
+.track{height:6px;position:relative;background:var(--line);border-radius:3px}.track::before{content:"";position:absolute;left:50%;top:-5px;bottom:-5px;border-left:1px solid var(--mute)}
+.bar{position:absolute;top:0;bottom:0;left:50%;background:var(--pos);border-radius:3px;transition:width .4s}.bar.n{background:var(--neg)}
+.lane .num{font-size:16px;font-weight:600;white-space:nowrap;text-align:right}
 @media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr) auto}.track{grid-column:1/-1;order:3}}
+.fig{position:relative;height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* trade ticket */
+.legs{display:grid;gap:8px;margin:10px 0}.leg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 44px;gap:6px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.fsum{font-size:14px;margin:12px 0;padding:12px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.adv{margin:12px 0;border-top:1px solid var(--line);padding-top:10px}.adv>summary{font-size:13px;font-weight:600;color:var(--mute);min-height:32px}
+@media(max-width:600px){.leg{grid-template-columns:repeat(3,minmax(0,1fr))}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* prices */
+.watch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.tk b{font-weight:650}.tk input{margin-top:6px}
+/* trades */
+.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--card2);color:var(--mute);margin-right:6px}
+.st{font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;border:1px solid var(--line2);color:var(--mute)}
+.tr .num{font-size:17px;font-weight:600;text-align:right;white-space:nowrap}.tr .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tr .acts button{min-height:36px;font-size:13px;padding:0 10px}.tr .acts input{width:90px;min-height:36px;font-size:14px}.why{font-size:14px;color:var(--mute)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}.seg button{border:0;border-radius:0;min-height:36px;background:transparent;color:var(--mute)}.seg button:hover{color:var(--ink);background:var(--card)}.seg button[aria-pressed=true]{background:var(--card2);color:var(--ink)}
+.who{min-height:34px;padding:0 12px;border-radius:999px;font-size:13px}.who[aria-pressed=false]{opacity:.5}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin:14px 0}.sum>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}.sum b{font-size:20px;font-weight:650;display:block}
+.day{font-size:12px;font-weight:600;color:var(--mute);margin:20px 0 6px;text-transform:uppercase;letter-spacing:.06em}
+.tc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--card);transition:border-color .15s}.tc:hover,.tc[open]{border-color:var(--line2)}
+.tc>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:14px 16px;min-height:56px}.tc>summary::-webkit-details-marker{display:none}
+.tc .t1{font-weight:600}.tc .t2{font-size:13px;color:var(--mute)}.tc .pl{font-size:16px;font-weight:650;text-align:right;white-space:nowrap}.tc .body{padding:0 16px 16px;border-top:1px solid var(--line)}
+.plain{font-size:15px;line-height:1.6;margin:12px 0}
+.mk{margin:8px 0}.mk label{font-size:13px}
+.ct{border-collapse:collapse;font-size:14px;width:100%}.ct th,.ct td{text-align:left;padding:6px 10px 6px 0;border-bottom:1px solid var(--line);white-space:nowrap}.ct th{font-weight:600;color:var(--mute);font-size:12px}
+/* news */
+.nw{padding:12px 0;border-top:1px solid var(--line)}.nw a{color:var(--ink);font-weight:600;text-decoration:none}.nw a:hover{text-decoration:underline}.drv{margin:6px 0}
+.cal{border-collapse:collapse;width:100%}.cal td,.cal th{padding:8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}.cal th{color:var(--mute);font-weight:600;font-size:12px}.scroll{overflow-x:auto}.cal .r{text-align:right;white-space:nowrap}
+/* more */
+.strat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
+.cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media(max-width:600px){.cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* loading */
+.skel{display:block;border-radius:8px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:skel 1.2s ease-in-out infinite}
+@keyframes skel{to{background-position:-200% 0}}
 </style>
-<section class="band board" data-view="board"><div class="wrap">
-  <p style="margin:0 0 6px;font:700 15px 'Space Grotesk',sans-serif;letter-spacing:.02em">NullEdge</p>
-  <h1 id="headline">Who's really winning?</h1>
-  <p class="sub">You, Claude, a coin flip, cash and simple rules, all trading the same paper money, after costs.</p>
-  <div class="chips" id="chips" aria-label="Strategies to compare"></div>
-  <div class="chips" id="metric" aria-label="Rank lanes by"></div>
-  <div id="lanes"></div>
-  <p class="note" style="color:#0b0b10" id="boardNote"></p>
-  <button class="chip" data-tab="trades" style="margin-top:6px">See every trade →</button>
+</head><body>
+<nav class="tabs" aria-label="Sections"><button data-tab="board">Board</button><button data-tab="trades">Trades</button><button data-tab="chart">Chart</button><button data-tab="news">News</button><button data-tab="more">More</button></nav>
+
+<section class="band" data-view="board"><div class="wrap">
+  <h1 class="brand">NullEdge</h1>
+  <div class="card hero">
+    <div><div class="k">Your paper P&amp;L, after costs</div><div class="v" id="heroVal">€0.00</div><div class="note" id="heroSub"></div></div>
+    <div class="side"><div>vs S&amp;P 500, same money<b id="heroSpy">–</b></div><div>In open trades<b id="heroOpen">–</b></div></div>
+  </div>
+  <div class="card">
+    <div class="lhead"><h2 id="headline">Who's really winning?</h2><button class="chip" data-tab="trades">Every trade →</button></div>
+    <p class="note" style="margin:4px 0 0">You, four Claude bots, the S&amp;P 500 and simple strategies, on the same paper money.</p>
+    <div class="chips" id="metric" aria-label="Rank lanes by"></div>
+    <div id="lanes"></div>
+    <details class="adv"><summary>Choose who to compare</summary><div class="chips" id="chips" aria-label="Strategies to compare"></div></details>
+    <p class="note" id="boardNote"></p>
+  </div>
 </div></section>
 
-<style>.card{background:var(--mist);border-radius:14px;padding:16px;margin-top:12px}
-.legs{display:grid;gap:8px;margin:10px 0}.leg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 44px;gap:6px}
-.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.sum{font-size:15px;margin:8px 0;padding:10px;border-radius:10px;background:var(--bg)}
-@media(max-width:600px){.leg{grid-template-columns:repeat(3,minmax(0,1fr))}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
-<style>.fig{position:relative;height:280px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}</style>
-<section class="band" data-view="board" id="curve"><div class="wrap">
+<section class="band flat" data-view="board" id="curve"><div class="wrap"><div class="card">
   <h2>Portfolio over time</h2>
-  <p class="note">Each trader's total profit or loss in €, day by day, with open trades valued at that day's close. Pick one trader to see the same money in the S&P 500 as a dashed line.</p>
-  <div class="row" id="eqLegend" style="margin:8px 0"></div>
+  <div class="row" id="eqLegend" style="margin:0 0 12px"></div>
   <div class="fig"><svg id="eq" role="img" aria-label="Profit and loss over time for you and the Claude investors"></svg></div>
-  <p class="note" id="eqNote"></p>
-</div></section>
+  <p class="note" id="eqNote" style="margin-bottom:0"></p>
+  <p class="note" style="margin:4px 0 0">Total profit or loss per trader in €, open trades valued at each day's close. Pick one trader to add the S&amp;P 500 as a dashed line.</p>
+</div></div></section>
 <section class="band flat" id="log" data-view="board"><div class="wrap">
-  <h2>Log a trade in your own words</h2>
+  <div class="card">
+  <h2>Log a trade</h2>
   <textarea id="nl" placeholder="e.g. SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20"></textarea>
   <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="shot">Read a screenshot</button><input type="file" id="shotIn" accept="image/*" hidden><button class="ghost" id="manual">Fill in by hand</button></div>
-  <div class="row" style="margin-top:8px"><button class="ghost" id="askClaude">Run the Claude investors</button><span class="row" id="cModels" aria-label="Which Claude models trade"></span></div>
-  <p class="note" id="nlNote">Nothing is saved until you check the preview. Every trade you save is copied by the comparison strategies.</p>
-  <div id="form" class="card" hidden>
+  <p class="note" id="nlNote">Type it, upload a broker screenshot, or fill it in. Nothing is saved until you check the preview.</p>
+  <div id="form" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
     <div id="fWarn"></div>
     <div class="grid4">
       <div><label for="fT">Ticker</label><input id="fT" autocapitalize="characters"></div>
       <div><label for="fS">Stock price at entry</label><input id="fS" type="number" step="any" inputmode="decimal"></div>
       <div><label for="fK">Total stake, € (all legs)</label><input id="fK" type="number" step="any" inputmode="decimal"></div>
-      <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option></select></div>
+    </div>
+    <details class="adv"><summary>More options: date, exchange rate, owner</summary><div class="grid4" style="margin-top:8px">
       <div><label for="fD">Opened on</label><input id="fD" type="date"></div>
       <div><label for="fFx">€ per $ at open</label><input id="fFx" type="number" step="any" inputmode="decimal"></div>
-    </div>
+      <div><label for="fSrc">Whose trade</label><select id="fSrc"><option value="me">You</option></select></div>
+    </div></details>
     <div class="note" style="margin-top:8px">Legs: kind · side · strike · exact expiry date · premium per share · volatility % (optional; blank = implied from premium)</div>
     <div class="legs" id="legs"></div>
     <div class="row"><button class="ghost" id="addLeg">+ Leg</button></div>
-    <div class="sum" id="fSum"></div>
+    <div class="fsum" id="fSum"></div>
     <label for="fTh">Why (thesis and exit plan)</label><textarea id="fTh"></textarea>
     <div class="row" style="margin-top:8px"><button id="save">Save trade</button><button class="ghost" id="cancel">Cancel</button></div>
   </div>
+  </div>
+  <div class="card">
+    <h2>Claude investors</h2>
+    <p class="note" style="margin:0 0 12px">Four bots with their own portfolios. They never see your trades and only trade while the US market is open.</p>
+    <div class="row"><button id="askClaude">Run the Claude investors</button></div>
+    <div class="row" id="cModels" aria-label="Which Claude models trade" style="margin-top:10px"></div>
+    <p class="note" id="botNote" aria-live="polite" style="margin-bottom:0"></p>
+  </div>
 </div></section>
 
-<style>.watch{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
-.tk{background:var(--mist);border-radius:12px;padding:10px}.tk b{font-family:"Space Grotesk"}.tk input{margin-top:4px}</style>
-<section class="band" data-view="chart"><div class="wrap">
+<section class="band" data-view="chart"><div class="wrap"><div class="card">
   <h2>Chart</h2>
   <div class="row"><input id="chTk" list="chList" placeholder="Ticker, e.g. NVDA" autocapitalize="characters" style="flex:1;min-width:0;text-transform:uppercase" aria-label="Ticker"><datalist id="chList"></datalist><button id="chGo">Load</button></div>
   <div id="chOwn">
@@ -101,38 +153,24 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
     <div id="lwc" style="height:380px;margin-top:4px"></div>
   </div>
   <p class="note" id="chNote"></p>
-</div></section>
+</div></div></section>
 
-<section class="band" data-view="more"><div class="wrap">
+<section class="band" data-view="more"><div class="wrap"><div class="card">
   <h2>Prices</h2>
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh from Bigdata.com</button></div>
   <div class="watch" id="watch"></div>
   <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your Bigdata.com connector.</p>
   <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
-</div></section>
+</div></div></section>
 
-<style>.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
-.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--mist);margin-right:6px}
-.st{font-size:12px;font-weight:600;padding:1px 6px;border-radius:6px;border:1px solid currentColor}
-.tr .num{font-size:19px;font-weight:700;text-align:right;white-space:nowrap}.tr .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.tr .acts button{min-height:36px;font-size:13px;padding:0 10px}.tr .acts input{width:90px;min-height:36px;font-size:14px}.why{font-size:14px;color:var(--mute)}</style>
-<style>.nw{padding:10px 0;border-top:1px solid var(--line)}.nw a{color:var(--ink);font-weight:600}.why{margin:10px 0}.drv{margin:6px 0}
-.cal td,.cal th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}.cal{border-collapse:collapse;width:100%}.scroll{overflow-x:auto}.cal .r{text-align:right;white-space:nowrap}</style>
-<section class="band" id="news" data-view="news"><div class="wrap">
+<section class="band" id="news" data-view="news"><div class="wrap"><div class="card">
   <h2>News and why it moved</h2>
   <div class="row"><select id="nTk" style="max-width:200px" aria-label="Ticker or market"></select><input id="nD" type="date" style="max-width:180px" aria-label="Day">
     <button id="nWhy">Why did it move?</button><button class="ghost" id="nLoad">Headlines</button><button class="ghost" id="nCal">Before you trade</button></div>
   <p class="note" id="nNote">Pick a ticker (or the whole market) and a day. Headlines and calendars come from your Bigdata.com connector; Claude explains the move from those headlines only.</p>
   <div id="nWhyOut"></div><div id="nCalOut"></div><div id="nList"></div>
-</div></section>
+</div></div></section>
 
-<style>.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:38px;background:transparent;color:var(--ink)}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.who{min-height:36px;padding:0 12px;border-radius:999px;font-size:14px}.who[aria-pressed=false]{opacity:.55}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:14px 0}.sum div{background:var(--mist);border-radius:12px;padding:10px}.sum b{font-family:"Space Grotesk";font-size:20px;display:block}
-.day{font:600 13px Inter;color:var(--mute);margin:18px 0 6px;text-transform:none}.tc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:var(--bg)}
-.tc>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px;min-height:56px}.tc>summary::-webkit-details-marker{display:none}
-.tc .t1{font-weight:600}.tc .t2{font-size:13px;color:var(--mute)}.tc .pl{font:700 18px "Space Grotesk";text-align:right;white-space:nowrap}.tc .body{padding:0 12px 12px;border-top:1px solid var(--line)}
-.plain{font-size:16px;line-height:1.6;margin:12px 0}.tc[open]{box-shadow:0 2px 10px rgba(0,0,0,.08)}</style>
 <section class="band" data-view="trades"><div class="wrap">
   <h2>Trade history</h2>
   <div class="row" id="tWho" aria-label="Whose trades"></div>
@@ -140,14 +178,12 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div class="sum" id="tSum"></div>
   <div class="row" style="margin:12px 0 4px"><button id="reviewBtn">Weekly review</button><span class="note" id="reviewNote"></span></div>
   <div id="reviewOut"></div>
-  <details id="confD" style="margin:8px 0"><summary><b>Does bot confidence mean anything?</b></summary><p class="note">Each bot rates every new trade low, medium or high confidence. If confidence means something, high should beat low.</p><div id="conf"></div></details>
+  <details style="margin:8px 0"><summary><b>Does bot confidence mean anything?</b></summary><p class="note">Each bot rates every new trade low, medium or high confidence. If confidence means something, high should beat low.</p><div id="conf"></div></details>
   <div id="trades"></div>
   <p class="note"><span class="st">Realized</span> closed, exact entry and exit · <span class="st">Marked</span> open, valued now (estimate) · <span class="st">Est. premium</span> entry price was estimated</p>
 </div></section>
 
-<style>.strat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
-.cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media(max-width:600px){.cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
-<section class="band flat" data-view="more"><div class="wrap">
+<section class="band flat" data-view="more"><div class="wrap"><div class="card">
   <h2>Strategies</h2>
   <p class="note">All strategies keep trading in the background; the board buttons only change what you see.</p>
   <div id="strats"></div>
@@ -158,9 +194,9 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div class="row" style="margin-top:8px"><button id="ruleB">Translate rule</button></div>
   <p class="note" id="ruleNote">You'll see a plain-English version and a dry run on today's prices before it can trade.</p>
   <div id="ruleDraft" class="card" hidden></div>
-</div></section>
+</div></div></section>
 
-<section class="band flat" id="data" data-view="more"><div class="wrap"><details id="dataD">
+<section class="band flat" id="data" data-view="more"><div class="wrap"><div class="card"><details id="dataD">
   <summary style="cursor:pointer;min-height:44px;font-weight:600">Your data as JSON (export / import)</summary>
   <p class="note" id="syncNote">Loading your saved data…</p>
   <div class="row"><button class="ghost" id="copyJ">Copy JSON</button><button class="ghost" id="dlJ">Download .json</button><button class="ghost" id="copyC">Copy CSV of closed trades</button><button class="ghost" id="dlC">Download .csv</button></div>
@@ -169,7 +205,7 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div class="row" style="margin-top:8px"><button class="ghost" id="checkJ">Check pasted JSON</button></div>
   <p class="note" id="importNote"></p>
   <p class="note">Option values before expiry use Black-Scholes with the volatility implied by the entry premium (set "vol now" per ticker on the price cards). Paper trading only, not advice.</p>
-</details></div></section>
+</details></div></div></section>
 
 
 <script>
@@ -397,9 +433,14 @@ function render(){
   $('#lanes').innerHTML=[0,1,2].map(g=>{const ls=shown.filter(s=>tier(s)===g);return ls.length?`<div class="tier" role="heading" aria-level="3">${TIERS[g]}</div>`+ls.map(lane).join(''):''}).join('');
   function lane(s){const x=st[s]||Z,v=val(s),d=(v??base)-base,w=Math.abs(d)/max*50;
     return `<div class="lane"><div><b>${esc(srcName(s))}</b><small>${x.n} trade${x.n===1?'':'s'}${x.closed?` · ${Math.round(x.wins/x.closed*100)}% won`:''} · realized ${eur(x.real)} · open ${eur(x.open)}${x.stake?` · ${((x.real+x.open)/x.stake*100).toFixed(0)}%`:''}</small></div>
-    <div class="track"><div class="bar${d<0?' n':''}" style="width:${w}%;${d<0?`left:${50-w}%`:''}"></div></div><div class="num">${fmt(v)}</div></div>`}
+    <div class="track"><div class="bar${d<0?' n':''}" style="width:${w}%;${d<0?`left:${50-w}%`:''}"></div></div><div class="num ${d>0?'pos':d<0?'negc':''}">${fmt(v)}</div></div>`}
   const lead=shown.find(s=>st[s]?.n&&val(s)!=null);
-  $('#headline').textContent=lead?`${srcName(lead)} leads on ${ml.toLowerCase()}: ${fmt(val(lead))}`:"Who's really winning?";
+  $('#headline').textContent=lead?`${lead==='me'?'You lead':srcName(lead)+' leads'} on ${ml.toLowerCase()}: ${fmt(val(lead))}`:"Who's really winning?";
+  {const x=st.me||Z,tot=x.real+x.open,mine=S.trades.filter(t=>t.src==='me'&&!t.void),ids=new Set(mine.map(t=>t.id)),kids=S.trades.filter(t=>t.src==='spy'&&ids.has(t.parent)&&!t.void),bm=kids.map(pl).filter(Boolean).reduce((a,r)=>a+r.net,0),op=mine.filter(t=>!t.closed&&!t.pending);
+    $('#heroVal').innerHTML=x.n?`<span class="${tot<0?'negc':tot>0?'pos':''}">${eur(tot)}</span>`:'€0.00';
+    $('#heroSub').textContent=x.n?`${x.n} trade${x.n===1?'':'s'}${x.stake?` · ${(tot/x.stake*100).toFixed(1)}% on money put in`:''}${x.closed?` · ${Math.round(x.wins/x.closed*100)}% of closed trades won`:''}`:'No trades yet. Log your first one below, or run the Claude investors.';
+    $('#heroSpy').innerHTML=kids.length?`<span class="${tot-bm<0?'negc':'pos'}">${tot>=bm?'Ahead':'Behind'} by €${Math.abs(tot-bm).toFixed(2)}</span>`:'–';
+    $('#heroOpen').textContent=op.length?`€${op.reduce((a,t)=>a+t.stake,0).toFixed(0)} · ${op.length} trade${op.length===1?'':'s'}`:'Nothing open'}
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
   $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
@@ -423,7 +464,7 @@ function row(t){const r=pl(t),a=attrib(t),desc=t.legs.map(l=>l.kind==='cash'?'ca
 const kids=t=>{if(t.src!=='me'||S.tv.who.includes('copies'))return '';const k=S.trades.filter(x=>x.parent===t.id);if(!k.length)return '';
   return `<details style="grid-column:1/-1"><summary class="note" style="cursor:pointer;min-height:36px">Copies: ${k.map(x=>`${srcName(x.src)} ${eur(pl(x)?.net)}`).map(esc).join(' · ')}</summary>${k.map(row).join('')}</details>`};
 /* ---------- trade history: one card per trade, plain story first, full details on demand ---------- */
-const WHO={me:['You','var(--ink)'],'c:opus':['Opus','#00a862'],'c:opus7':['Opus Short-term','#7c3aed'],'c:sonnet':['Sonnet','#2b6cb0'],'c:haiku':['Haiku','#d97706'],other:['Your rules','#8a8f94'],copies:['Comparison copies','#b8bcc0']};
+const WHO={me:['You','var(--ink)'],'c:opus':['Opus','#60A5FA'],'c:opus7':['Opus Short-term','#A78BFA'],'c:sonnet':['Sonnet','#F472B6'],'c:haiku':['Haiku','#FBBF24'],other:['Your rules','#8A93A6'],copies:['Comparison copies','#5A6478']};
 const whoOf=t=>WHO[t.src]?t.src:t.parent?'copies':'other';
 const openCards=new Set();
 const pctS=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
@@ -456,7 +497,7 @@ function renderHistory(){const tv=S.tv,keys=Object.keys(WHO);
   const list=S.trades.filter(t=>tv.who.includes(whoOf(t))&&(tv.stat==='all'||(tv.stat==='open')===!t.closed));
   $('#tSum').innerHTML=tv.who.filter(k=>k!=='copies').map(k=>{const ts=S.trades.filter(t=>whoOf(t)===k&&!t.void),rs=ts.map(pl).filter(Boolean),tot=rs.reduce((a,r)=>a+r.net,0),cl=ts.filter(t=>t.closed),w=cl.filter(t=>pl(t)?.net>0).length;
     const ids=new Set(ts.map(t=>t.id)),kids=S.trades.filter(x=>x.src==='spy'&&ids.has(x.parent)&&!x.void),cov=new Set(kids.map(x=>x.parent)).size,bm=kids.map(pl).filter(Boolean).reduce((a,r)=>a+r.net,0);
-    return `<div><span class="t2"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</span><b class="${tot<0?'negc':'pos'}">${eur(tot)}</b>${cov?`<span class="note">S&P same money: <span class="nowrap">${eur(bm)}</span> → ${tot>=bm?'beating':'behind'} by <span class="nowrap">€${Math.abs(tot-bm).toFixed(2)}</span>${cov<ts.length?` (${cov} of ${ts.length} trades compared)`:''}</span>`:''}<br><span class="note">${ts.length} trade${ts.length===1?'':'s'} · ${ts.length-cl.length} open${cl.length?` · ${Math.round(w/cl.length*100)}% won`:''}</span></div>`}).join('');
+    return `<div><span class="t2"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</span><b class="${tot<0?'negc':tot>0?'pos':''}">${eur(tot)}</b>${cov?`<span class="note">S&P same money: <span class="nowrap">${eur(bm)}</span> → ${tot>=bm?'beating':'behind'} by <span class="nowrap">€${Math.abs(tot-bm).toFixed(2)}</span>${cov<ts.length?` (${cov} of ${ts.length} trades compared)`:''}</span>`:''}<br><span class="note">${ts.length} trade${ts.length===1?'':'s'} · ${ts.length-cl.length} open${cl.length?` · ${Math.round(w/cl.length*100)}% won`:''}</span></div>`}).join('');
   const by={};for(const t of list.slice().sort((a,b)=>(tOpen(b)-tOpen(a))))(by[t.opened]??=[]).push(t);
   $('#trades').innerHTML=Object.entries(by).map(([d,ts])=>`<div class="day">${esc(new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}))}</div>${ts.map(card).join('')}`).join('')||'<p class="note">No trades match. Log one on the Board, run the Claude investors, or change the filters above.</p>'}
 /* ---------- confidence scorecard ---------- */
@@ -478,20 +519,20 @@ function weekFacts(){const wk=addDays(-7),by={};
   const conf=confStats(),closedMine=S.trades.filter(t=>t.src==='me'&&t.closed?.date>=wk&&!t.void).map(t=>({ticker:t.ticker,net:+(pl(t)?.net||0).toFixed(2),tag:t.tag||null,thesis:(t.thesis||'').slice(0,120)}));
   return {from:wk,to:today(),lanes,tagsThisWeek:tags,myClosedTrades:closedMine,botConfidence:conf}}
 function renderReview(){const r=S.review;$('#reviewOut').innerHTML=r?`<div class="card" style="padding:12px 16px;margin:4px 0 8px"><b>Week to ${esc(new Date(r.to+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</b><ul style="margin:8px 0 0;padding-left:20px;line-height:1.55">${r.bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul><p class="note">Written ${esc(new Date(r.at).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}))} from the app's own numbers.</p></div>`:''}
-$('#reviewBtn').onclick=async()=>{const f=weekFacts();if(!f.lanes.length){$('#reviewNote').textContent='No trades moved in the last 7 days.';return}$('#reviewNote').textContent='';
+$('#reviewBtn').onclick=async()=>{const f=weekFacts();if(!f.lanes.length){$('#reviewNote').textContent='No trades moved in the last 7 days.';return}$('#reviewNote').textContent='';const prev=$('#reviewOut').innerHTML;$('#reviewOut').innerHTML='<div class="card">'+[90,75,82,68,88].map(w=>`<span class="skel" style="height:14px;width:${w}%;margin:10px 0"></span>`).join('')+'</div>';
   const j=await ask($('#reviewBtn'),`You are reviewing one week of a paper-trading league for a beginner options trader. "You" is the user; "Claude Opus/Sonnet/Haiku/Opus Short-term" are AI bots; "S&P 500 (SPY)" is the same money in the index; the rest are simple comparison strategies and the user's own word rules. Use ONLY these numbers (EUR, profit or loss over the week, open trades valued at today's prices):
 ${JSON.stringify(f)}
 Write exactly 5 short bullets in plain English, no jargon: 1) who won the week and by how much; 2) how the user did against the S&P 500 and the bots; 3) which post-mortem tag cost the user the most this week (say so if none were tagged); 4) whether the user's word rules or "your trade with exits" beat simply owning the stock ("Just own the stock"), or say they had no trades; 5) one concrete thing to try on Monday. Mention a bot's confidence results only if it has 3+ trades at a level.
 JSON: {"bullets":[string,string,string,string,string]}`,$('#reviewNote'));
-  if(!j||!Array.isArray(j.bullets))return;S.review={at:Date.now(),to:f.to,bullets:j.bullets.slice(0,5).map(String)};renderReview();save()};
+  if(!j||!Array.isArray(j.bullets)){$('#reviewOut').innerHTML=prev;return}S.review={at:Date.now(),to:f.to,bullets:j.bullets.slice(0,5).map(String)};renderReview();save()};
 $('#trades').addEventListener('toggle',e=>{const c=e.target.closest?.('[data-card]');if(c&&e.target===c)(c.open?openCards.add(c.dataset.card):openCards.delete(c.dataset.card))},true);
 /* ---------- chart: Lightweight Charts (TradingView, Apache-2.0) + drawings, ---------- */
 let chKeep=false,CH=null,chS=null,chTk='',chRange=3,chTool='',chPick=null,chInd={sma20:false,sma50:false,trades:true},chExtra=[],chTimer=0;const chData={};
 // the page's colours are light-dark() values the chart library can't read, so mirror them here
-function chColors(){const d=matchMedia('(prefers-color-scheme: dark)').matches;return {ink:d?'#e8f5ee':'#0b0b10',line:d?'#1d3328':'#e3e7e5'}}
+function chColors(){return {ink:'#E6E9EF',mute:'#8A93A6',line:'#1E2433'}}
 function chMake(){if(CH||typeof LightweightCharts==='undefined')return;const c=chColors();
-  CH=LightweightCharts.createChart($('#lwc'),{autoSize:true,layout:{background:{color:'transparent'},textColor:c.ink,fontFamily:'Inter,system-ui,sans-serif'},grid:{vertLines:{color:c.line},horzLines:{color:c.line}},rightPriceScale:{borderColor:c.line},timeScale:{borderColor:c.line},crosshair:{mode:0}});
-  chS=CH.addCandlestickSeries({upColor:'#00a862',downColor:'#d64545',borderVisible:false,wickUpColor:'#00a862',wickDownColor:'#d64545'});
+  CH=LightweightCharts.createChart($('#lwc'),{autoSize:true,layout:{background:{color:'transparent'},textColor:c.mute,fontFamily:'Inter,-apple-system,BlinkMacSystemFont,sans-serif'},grid:{vertLines:{color:c.line},horzLines:{color:c.line}},rightPriceScale:{borderColor:c.line},timeScale:{borderColor:c.line},crosshair:{mode:0}});
+  chS=CH.addCandlestickSeries({upColor:'#10B981',downColor:'#EF4444',borderVisible:false,wickUpColor:'#10B981',wickDownColor:'#EF4444'});
   CH.subscribeClick(chClick)}
 // daily candles: 3M from saved history if it has highs/lows, longer ranges fetched in 90-day pieces and kept in memory only
 async function chLoad(tk,months){const key=tk+'|'+months;if(chData[key]&&Date.now()-chData[key].at<5*6e4)return chData[key].rows;
@@ -506,15 +547,15 @@ function chDraw(rows){chMake();if(!CH)return;for(const x of chExtra)x.kind==='s'
   chS.setData(rows.map(r=>({time:r.d,open:r.o,high:r.h??Math.max(r.o,r.c),low:r.l??Math.min(r.o,r.c),close:r.c})));
   const line=(data,color,width=2,style=0)=>{const o=CH.addLineSeries({color,lineWidth:width,lineStyle:style,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});o.setData(data);chExtra.push({kind:'s',o})};
   const pl=(price,color,title,style=2)=>chExtra.push({kind:'p',o:chS.createPriceLine({price,color,lineWidth:1,lineStyle:style,axisLabelVisible:true,title})});
-  if(chInd.sma20)line(sma(rows,20),'#2b6cb0',1);if(chInd.sma50)line(sma(rows,50),'#d97706',1);
+  if(chInd.sma20)line(sma(rows,20),'#60A5FA',1);if(chInd.sma50)line(sma(rows,50),'#FBBF24',1);
   const days=rows.map(r=>r.d),snap=d=>days.find(x=>x>=d),mk=[];
   if(chInd.trades&&days.length)for(const t of S.trades){if(t.ticker!==chTk||t.void||t.pending||!(t.src==='me'||t.src.startsWith('c:')))continue;const w0=WHO[t.src]||['?','#888'],w=[w0[0],w0[1].startsWith('var(')?chColors().ink:w0[1]],a=snap(t.opened);
     if(a)mk.push({time:a,position:'belowBar',color:w[1],shape:'arrowUp',text:w[0]});if(t.closed){const b=snap(t.closed.date);if(b)mk.push({time:b,position:'aboveBar',color:w[1],shape:'arrowDown',text:w[0]+' exit'})}
     else for(const l of t.legs)if(isOpt(l))pl(l.K,w[1],`${w[0]} ${l.K} ${l.kind}`)}
   chS.setMarkers(mk.sort((x,y)=>x.time<y.time?-1:1));
-  for(const d of S.draw[chTk]||[]){if(d.k==='h')pl(d.p,'#7c3aed','',0);
-    else if(d.k==='t'&&d.a.t!==d.b.t)line([{time:d.a.t,value:d.a.p},{time:d.b.t,value:d.b.p}].sort((x,y)=>x.time<y.time?-1:1),'#7c3aed',2);
-    else if(d.k==='f')for(const f of [0,.236,.382,.5,.618,.786,1])pl(d.b.p+(d.a.p-d.b.p)*f,'#a0a4a8',(f*100).toFixed(1)+'%',f%1?2:0)}
+  for(const d of S.draw[chTk]||[]){if(d.k==='h')pl(d.p,'#CBD5E1','',0);
+    else if(d.k==='t'&&d.a.t!==d.b.t)line([{time:d.a.t,value:d.a.p},{time:d.b.t,value:d.b.p}].sort((x,y)=>x.time<y.time?-1:1),'#CBD5E1',2);
+    else if(d.k==='f')for(const f of [0,.236,.382,.5,.618,.786,1])pl(d.b.p+(d.a.p-d.b.p)*f,'#5A6478',(f*100).toFixed(1)+'%',f%1?2:0)}
   if(!chKeep){CH.timeScale().fitContent()}}
 function chClick(p){if(!chTool||!p.point)return;const price=chS.coordinateToPrice(p.point.y),t=typeof p.time==='string'?p.time:p.time&&`${p.time.year}-${String(p.time.month).padStart(2,'0')}-${String(p.time.day).padStart(2,'0')}`;
   if(price==null)return;const pt={t,p:+price.toFixed(2)},list=(S.draw[chTk]??=[]);
@@ -527,10 +568,10 @@ function chTools(){document.querySelectorAll('[data-chtool]').forEach(b=>b.setAt
   document.querySelectorAll('[data-chind]').forEach(b=>b.setAttribute('aria-pressed',chInd[b.dataset.chind]));}
 async function chRefresh(net=true){if(!chTk)return;const note=$('#chNote');
   if(typeof LightweightCharts==='undefined'){note.textContent='The chart library did not load.';return}
-  try{if(net)note.textContent='Loading '+chTk+'…';const rows=net?await chLoad(chTk,chRange):(chData[chTk+'|'+chRange]?.rows||S.hist[chTk]||[]);
-    if(!rows.length){note.textContent='No price data for '+chTk+'.';return}chDraw(rows);const last=rows.at(-1),fresh=S.px[chTk]?.at;
+  try{if(net){note.textContent='Loading '+chTk+'…';$('#lwc').classList.add('skel')}const rows=net?await chLoad(chTk,chRange):(chData[chTk+'|'+chRange]?.rows||S.hist[chTk]||[]);
+    $('#lwc').classList.remove('skel');if(!rows.length){note.textContent='No price data for '+chTk+'. Check the ticker, or tap Refresh in More.';return}chDraw(rows);const last=rows.at(-1),fresh=S.px[chTk]?.at;
     note.textContent=`${S.names[chTk]||chTk} · daily candles · last $${last.c} (${last.d})${fresh?' · updated '+new Date(fresh).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}${marketOpen()?' · updates every minute while this tab is open':' · market closed'}. Chart by TradingView Lightweight Charts.`}
-  catch(e){note.textContent='Could not load '+chTk+': '+(e.message||e.code)}}
+  catch(e){$('#lwc').classList.remove('skel');const h=S.hist[chTk];if(h?.length){chDraw(h);note.textContent=`Live prices unavailable (${e.message||e.code}), showing saved daily prices to ${h.at(-1).d}.`}else note.textContent='Could not load '+chTk+': '+(e.message||e.code)}}
 // "live": while this tab is open in market hours, refetch the last few days each minute so today's candle moves
 function chLive(){clearInterval(chTimer);chTimer=setInterval(async()=>{if(document.hidden||$('[data-view=chart]').hidden||!marketOpen()||!chTk)return;
   try{const id=await lookupId(chTk),r=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:[id],start_date:addDays(-5)}))[id]||[];const key=chTk+'|'+chRange,rows=chData[key]?.rows||S.hist[chTk];
@@ -559,11 +600,11 @@ function drawEq(){const svg=$('#eq'),sel=S.eq.filter(k=>EQ.includes(k));
   const y=v=>T+(H-T-B)*(1-(v-(lo-pad))/((hi+pad)-(lo-pad))),x=i=>L+(W-L-Rr)*(days.length<2?.5:i/(days.length-1));
   const ticks=[lo-pad,(lo+hi)/2,hi+pad].map(v=>Math.round(v)),xs=days.length<2?[0]:W<520?[0,days.length-1]:[0,Math.floor((days.length-1)/2),days.length-1];
   const ends=series.map(s=>({s,y:y(s.v.at(-1))})).sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)ends[i].y=Math.max(ends[i].y,ends[i-1].y+15);
-  svg.innerHTML=`${ticks.map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mute)">€${v}</text>`).join('')}
+  svg.innerHTML=`${ticks.map(v=>`<line x1="${L}" x2="${W-Rr}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--mute)">€${v<0?'−'+Math.abs(v):v}</text>`).join('')}
   <line x1="${L}" x2="${W-Rr}" y1="${y(0)}" y2="${y(0)}" style="stroke:var(--mute)" stroke-dasharray="2 3"/>
   ${xs.map(i=>`<text x="${x(i)}" y="${H-6}" text-anchor="${i===0?'start':i===days.length-1?'end':'middle'}" font-size="12" style="fill:var(--mute)">${esc(shortD(days[i]))}</text>`).join('')}
   ${series.map(s=>`<polyline fill="none" stroke-width="2.5" ${s.dash?'stroke-dasharray="6 4"':''} style="stroke:${s.col}" points="${s.v.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>`).join('')}
-  ${ends.map(({s,y:yy})=>`<text x="${W-Rr+6}" y="${yy+4}" font-size="12" font-weight="600" style="fill:${s.col}">${esc(s.k==='spy'?'S&P':WHO[s.k][0])} ${esc(eur(s.v.at(-1)))}</text>`).join('')}`;
+  ${ends.map(({s,y:yy})=>`<text x="${W-Rr+6}" y="${yy+4}" font-size="12" font-weight="600" style="fill:${s.col}">${esc(s.k==='spy'?'S&P':s.k==='c:opus7'?'Opus ST':WHO[s.k][0])} ${esc(eur(s.v.at(-1)))}</text>`).join('')}`;
   $('#eqNote').textContent=`${days.length} market day${days.length===1?'':'s'} since ${shortD(start)}. Past days use stored closing prices; today uses the latest price.`}
 const eqRO=new ResizeObserver(()=>drawEq());eqRO.observe($('#eq'));
 /* ---------- views ---------- */
@@ -640,7 +681,7 @@ const expFor=days=>days>45?thirdFri(addDays(days)):nextFri(addDays(days));
 async function askModel(m,prompt){const [,model,tier]=MODELS[m],p=prompt+'\nOutput exactly one JSON object and nothing else: no prose, no markdown, no code fences.';
   const r=await sample(p,{model,modelTier:tier});const mm=String(r.text||'').match(/\{[\s\S]*\}/);if(!mm)throw {message:MODELS[m][0]+' did not reply with JSON.'};return {j:JSON.parse(mm[0]),applied:r.modelApplied||null}}
 const MAXPOS=6;
-$('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#nlNote'),old=btn.textContent,models=S.models.filter(m=>MODELS[m]);
+$('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),old=btn.textContent,models=S.models.filter(m=>MODELS[m]);
   if(!mcp||!sample){note.textContent='The Claude investors need this page opened in Claude with Bigdata.com connected.';return}
   if(!models.length){note.textContent='Pick at least one model (Opus, Sonnet, Haiku).';return}
   if(!marketOpen()){const d=nextSession(Date.now()),t=new Date(nyOpenAt(d));note.textContent=`The US market is closed, so the Claude investors can't trade now. They trade only during regular hours, Mon–Fri 15:30–22:00 your time. Next open: ${t.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}.`;return}
