@@ -1,6 +1,6 @@
 NULLEDGE - WHAT IT CAN DO AND WHAT MAKES IT DIFFERENT
 =====================================================
-Last updated: 7 December 2026
+Last updated: 8 December 2026
 
 NullEdge is a paper-trading desk for US stocks and options. You log your own
 trades in plain words or from a screenshot, and it tracks them against four
@@ -85,6 +85,13 @@ Rules they follow:
 - Stock splits: detected from price history; entry price and strikes are
   rescaled automatically.
 - Automatic closing at expiry or the planned exit date.
+- Confidence scorecard: for each bot, its trades split by the confidence it
+  gave (high / medium / low), with win rate, average return and average
+  stake. Shows whether a bot's confidence actually predicts results.
+- Weekly review: one tap writes 5 bullets on the last 7 days: who won the
+  week, you vs the S&P 500 and the bots, which post-mortem tag cost you
+  most, whether your rules beat just owning the stock, and one thing to try
+  on Monday. The numbers are computed by the app; Claude only writes them up.
 
 
 5. NEWS AND RESEARCH

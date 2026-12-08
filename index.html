@@ -21,6 +21,7 @@ input,select,textarea{font:16px Inter,sans-serif;min-height:44px;padding:8px 10p
 textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{color:var(--mute);font-size:14px}
 .pos{color:var(--pos)}.negc{color:var(--neg)}.warn{color:var(--warn);font-size:14px}label{font-size:13px;color:var(--mute);display:block}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.nowrap{white-space:nowrap}.mk{margin:8px 0}.mk label{font-size:14px}.tier{font-size:14px;font-weight:700;letter-spacing:.02em;margin:14px 0 4px}.ct{border-collapse:collapse;font-size:14px;width:100%}.ct th,.ct td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--line);white-space:nowrap}.ct th{font-weight:600;color:var(--mute)}
 </style></head><body>
 <style>.tabs{position:sticky;top:0;z-index:5;display:flex;gap:4px;padding:8px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line)}
 .tabs button{flex:1;max-width:160px;background:transparent;color:var(--ink);border:0;border-radius:8px;min-height:44px}.tabs button[aria-current=page]{background:var(--ink);color:var(--bg)}
@@ -124,6 +125,9 @@ textarea{min-height:80px;resize:vertical}.row{display:flex;gap:8px;flex-wrap:wra
   <div class="row" id="tWho" aria-label="Whose trades"></div>
   <div class="row" style="margin-top:8px"><div class="seg" id="tStat" role="group" aria-label="Status"></div></div>
   <div class="sum" id="tSum"></div>
+  <div class="row" style="margin:12px 0 4px"><button id="reviewBtn">Weekly review</button><span class="note" id="reviewNote"></span></div>
+  <div id="reviewOut"></div>
+  <details id="confD" style="margin:8px 0"><summary><b>Does bot confidence mean anything?</b></summary><p class="note">Each bot rates every new trade low, medium or high confidence. If confidence means something, high should beat low.</p><div id="conf"></div></details>
   <div id="trades"></div>
   <p class="note"><span class="st">Realized</span> closed, exact entry and exit · <span class="st">Marked</span> open, valued now (estimate) · <span class="st">Est. premium</span> entry price was estimated</p>
 </div></section>
@@ -379,7 +383,7 @@ function render(){
     return `<div class="tk"><div class="row" style="justify-content:space-between"><b>${esc(tk)}</b><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span></div>
     <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}</span>
     <label style="margin-top:4px" for="vn_${esc(tk)}">Vol now % (blank = each trade's entry vol)</label><input id="vn_${esc(tk)}" type="number" min="1" step="1" inputmode="decimal" data-voln="${esc(tk)}" value="${S.volNow[tk]?Math.round(S.volNow[tk]*100):''}">${pxStat[tk]?`<div class="warn">${esc(pxStat[tk])}</div>`:''}</div>`}).join('')||'<p class="note">No tickers yet. Saving a trade adds its ticker here.</p>';
-  renderHistory();drawEq();
+  renderHistory();renderConf();renderReview();drawEq();
   $('#strats').innerHTML=Object.entries(BUILT).map(([k,[n,d]])=>`<div class="strat"><div><b>${n}</b><div class="note">${d}</div></div><button class="ghost" data-s="${k}" aria-pressed="${S.show.includes(k)}">${S.show.includes(k)?'On board':'Show'}</button></div>`).join('')+
     S.rules.map(r=>`<div class="strat"><div><b>${esc(r.name)}</b><div class="note">${esc(ruleText(r))}${r.on?'':' · paused'}</div></div><div class="row"><button class="ghost" data-rt="${r.id}">${r.on?'Pause':'Resume'}</button><button class="ghost" data-rd="${r.id}">Delete</button></div></div>`).join('');
   if(!$('#cfg').contains(document.activeElement))$('#cfg').innerHTML=Object.entries(CFG).map(([k,[l,s]])=>`<div><label for="c_${k}">${l}</label><input id="c_${k}" data-cfg="${k}" type="number" min="0" step="${s}" inputmode="decimal" value="${S.cfg[k]}"></div>`).join('');
@@ -432,6 +436,31 @@ function renderHistory(){const tv=S.tv,keys=Object.keys(WHO);
     return `<div><span class="t2"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</span><b class="${tot<0?'negc':'pos'}">${eur(tot)}</b>${cov?`<span class="note">S&P same money: <span class="nowrap">${eur(bm)}</span> → ${tot>=bm?'beating':'behind'} by <span class="nowrap">€${Math.abs(tot-bm).toFixed(2)}</span>${cov<ts.length?` (${cov} of ${ts.length} trades compared)`:''}</span>`:''}<br><span class="note">${ts.length} trade${ts.length===1?'':'s'} · ${ts.length-cl.length} open${cl.length?` · ${Math.round(w/cl.length*100)}% won`:''}</span></div>`}).join('');
   const by={};for(const t of list.slice().sort((a,b)=>(tOpen(b)-tOpen(a))))(by[t.opened]??=[]).push(t);
   $('#trades').innerHTML=Object.entries(by).map(([d,ts])=>`<div class="day">${esc(new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}))}</div>${ts.map(card).join('')}`).join('')||'<p class="note">No trades match. Log one on the Board, run the Claude investors, or change the filters above.</p>'}
+/* ---------- confidence scorecard ---------- */
+// per bot and confidence level: trades, closed win rate, average return on stake, average stake (marked trades count as open estimates)
+function confStats(){const out={};for(const t of S.trades){if(t.void||t.pending||!t.src.startsWith('c:'))continue;const r=pl(t);if(!r)continue;
+  const c=String(t.claude?.confidence||t.confidence||'unrated').toLowerCase(),o=((out[t.src]??={})[c]??={n:0,closed:0,wins:0,ret:0,stake:0,net:0});
+  o.n++;o.ret+=r.net/t.stake;o.stake+=t.stake;o.net+=r.net;if(t.closed){o.closed++;if(r.net>0)o.wins++}}return out}
+function renderConf(){const st=confStats(),L=['high','medium','low','unrated'],bots=Object.keys(st);
+  $('#conf').innerHTML=bots.length?bots.map(b=>{const rows=L.filter(c=>st[b][c]).map(c=>{const o=st[b][c];return `<tr><td>${c}</td><td>${o.n}</td><td>${o.closed?Math.round(o.wins/o.closed*100)+'%':'–'}</td><td class="${o.ret<0?'negc':'pos'}">${(o.ret/o.n*100).toFixed(1)}%</td><td>€${Math.round(o.stake/o.n)}</td></tr>`}).join('');
+    const h=st[b].high,l=st[b].low,verdict=h&&l&&h.n>=3&&l.n>=3?(h.ret/h.n>l.ret/l.n?'So far its high-confidence trades are doing better than its low ones.':'So far its high-confidence trades are doing no better than its low ones: its confidence isn’t telling you much yet.'):'Needs at least 3 high and 3 low trades before this says anything.';
+    return `<h4 style="margin:12px 0 4px"><span class="dot" style="background:${WHO[b]?.[1]||'#888'}"></span>${esc(WHO[b]?.[0]||b)}</h4><div style="overflow-x:auto"><table class="ct"><tr><th>Level</th><th>Trades</th><th>Won</th><th>Avg return</th><th>Avg stake</th></tr>${rows}</table></div><p class="note">${verdict}</p>`}).join(''):'<p class="note">No bot trades yet.</p>'}
+/* ---------- weekly review ---------- */
+// numbers are computed here; Claude only writes them up
+function weekFacts(){const wk=addDays(-7),by={};
+  for(const t of S.trades){if(t.void||t.pending)continue;const k=t.src;const d=markAt(t,today())-markAt(t,wk);if(Math.abs(d)<1e-9&&!(t.opened>=wk))continue;(by[k]??={week:0,opened:0,closed:0}).week+=d;
+    if(t.opened>=wk)by[k].opened++;if(t.closed?.date>=wk)by[k].closed++}
+  const lanes=Object.entries(by).map(([k,v])=>({who:srcName(k)||WHO[k]?.[0]||k,src:k,weekEUR:+v.week.toFixed(2),opened:v.opened,closed:v.closed})).sort((a,b)=>b.weekEUR-a.weekEUR);
+  const tags={};for(const t of S.trades)if(t.tag&&t.closed?.date>=wk&&!t.void){const r=pl(t);if(r)tags[t.tag]=+((tags[t.tag]||0)+r.net).toFixed(2)}
+  const conf=confStats(),closedMine=S.trades.filter(t=>t.src==='me'&&t.closed?.date>=wk&&!t.void).map(t=>({ticker:t.ticker,net:+(pl(t)?.net||0).toFixed(2),tag:t.tag||null,thesis:(t.thesis||'').slice(0,120)}));
+  return {from:wk,to:today(),lanes,tagsThisWeek:tags,myClosedTrades:closedMine,botConfidence:conf}}
+function renderReview(){const r=S.review;$('#reviewOut').innerHTML=r?`<div class="card" style="padding:12px 16px;margin:4px 0 8px"><b>Week to ${esc(new Date(r.to+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</b><ul style="margin:8px 0 0;padding-left:20px;line-height:1.55">${r.bullets.map(b=>`<li>${esc(b)}</li>`).join('')}</ul><p class="note">Written ${esc(new Date(r.at).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}))} from the app's own numbers.</p></div>`:''}
+$('#reviewBtn').onclick=async()=>{const f=weekFacts();if(!f.lanes.length){$('#reviewNote').textContent='No trades moved in the last 7 days.';return}$('#reviewNote').textContent='';
+  const j=await ask($('#reviewBtn'),`You are reviewing one week of a paper-trading league for a beginner options trader. "You" is the user; "Claude Opus/Sonnet/Haiku/Opus Short-term" are AI bots; "S&P 500 (SPY)" is the same money in the index; the rest are simple comparison strategies and the user's own word rules. Use ONLY these numbers (EUR, profit or loss over the week, open trades valued at today's prices):
+${JSON.stringify(f)}
+Write exactly 5 short bullets in plain English, no jargon: 1) who won the week and by how much; 2) how the user did against the S&P 500 and the bots; 3) which post-mortem tag cost the user the most this week (say so if none were tagged); 4) whether the user's word rules or "your trade with exits" beat simply owning the stock ("Just own the stock"), or say they had no trades; 5) one concrete thing to try on Monday. Mention a bot's confidence results only if it has 3+ trades at a level.
+JSON: {"bullets":[string,string,string,string,string]}`,$('#reviewNote'));
+  if(!j||!Array.isArray(j.bullets))return;S.review={at:Date.now(),to:f.to,bullets:j.bullets.slice(0,5).map(String)};renderReview();save()};
 $('#trades').addEventListener('toggle',e=>{const c=e.target.closest?.('[data-card]');if(c&&e.target===c)(c.open?openCards.add(c.dataset.card):openCards.delete(c.dataset.card))},true);
 /* ---------- portfolio over time ---------- */
 const EQ=['me','c:opus','c:opus7','c:sonnet','c:haiku'];

@@ -49,5 +49,10 @@ const v=bs('call',142,145,yrsAt('2027-01-15'),ivN(o1.legs[0],o1));if(mErr||Math.
 // short-term expiries (run relative to the real today)
 console.log('shortExp', today(), shortExp('SPY',0), shortExp('SPY',5), shortExp('NVDA',0), shortExp('NVDA',5), shortExp('NVDA',7));
 for(const [tk,d] of [['SPY',0],['SPY',6],['NVDA',0],['NVDA',3],['NVDA',7]]){const e=shortExp(tk,d);if(e<today()||e>addDays(7)||!tradingDay(e))throw new Error('bad expiry '+tk+d+e)}
+// confidence scorecard + weekly facts
+S.trades.push({id:'cb1',src:'c:opus',ticker:'NVDA',S0:140,stake:80,fx:1,opened:addDays(-3),openedAt:Date.now()-3*864e5,claude:{confidence:'high'},legs:[{kind:'stock',side:1,K:0,exp:addDays(200),prem:140,iv:0}]},
+ {id:'cb2',src:'c:opus',ticker:'NVDA',S0:150,stake:50,fx:1,opened:addDays(-3),openedAt:Date.now()-3*864e5,claude:{confidence:'low'},legs:[{kind:'stock',side:1,K:0,exp:addDays(200),prem:150,iv:0}]});
+const cs=confStats()['c:opus'];if(!(cs.high.n===1&&cs.low.n===1&&cs.high.ret>0&&cs.low.ret<0))throw new Error('conf '+JSON.stringify(cs));
+const wf=weekFacts();if(!wf.lanes.some(l=>l.src==='c:opus'))throw new Error('week '+JSON.stringify(wf.lanes));console.log('conf+week ok', JSON.stringify(cs.high), wf.lanes.length+' lanes');
 }`);
 eval(js);
