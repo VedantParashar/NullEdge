@@ -15,6 +15,7 @@ Full feature list and how NullEdge compares with other services: [FEATURES.txt](
 - **Market hours:** the Claude investors only trade during the regular US session (09:30–16:00 New York, with 2026–27 holidays and early closes), using prices from that session. A decision made while the market is closed becomes a pending order that fills at the next session's opening price.
 - **S&P 500 benchmark:** every trade by you or a Claude investor gets a twin that puts the same money into SPY on the same day and closes with it. Score cards and trade explanations say whether you are beating or behind the market.
 - **Portfolio over time:** a Board chart of each trader's total profit or loss per market day. Pick one trader to add the S&P line.
+- **Chart tab:** daily candlesticks with SMA 20/50, your and the bots' trades marked, and drawing tools (trend lines, horizontal lines, Fibonacci), saved per ticker. Uses TradingView Lightweight Charts (Apache-2.0).
 - **Confidence scorecard and weekly review** (Trades tab): see whether each bot's high-confidence trades beat its low ones, and get a 5-bullet summary of the week.
 - **Opus Short-term:** a fourth Claude investor (Claude Opus) that only takes trades lasting 7 days at most: shares or options, same-day (0DTE) included. SPY, QQQ and IWM get daily expiries; other stocks expire on this or next Friday.
 - **Bot stakes:** each Claude investor sizes a position between a min and max you set (default €50–100, More → Costs and limits), based on its conviction.

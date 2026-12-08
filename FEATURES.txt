@@ -94,6 +94,23 @@ Rules they follow:
   on Monday. The numbers are computed by the app; Claude only writes them up.
 
 
+4b. CHART
+---------
+- Candlestick chart for any US stock or ETF: 3 months, 6 months or 1 year
+  of daily candles.
+- Moving averages (SMA 20, SMA 50) on/off.
+- Your trades and the bots' trades marked on the chart (entries, exits),
+  plus strike lines for open options.
+- Drawing tools: trend lines, horizontal support/resistance lines and
+  Fibonacci levels, saved per ticker. Undo and clear.
+- While the tab is open in market hours, today's candle updates every
+  minute.
+- Built on TradingView's open-source Lightweight Charts (Apache-2.0),
+  bundled inside the app.
+- Not possible inside Claude: embedding TradingView's own chart widget
+  (Claude's security rules block outside frames, tested 8 Dec 2026), and
+  intraday candles (no minute data on the current data sources).
+
 5. NEWS AND RESEARCH
 --------------------
 - Headlines for any ticker or the whole market on any day.
@@ -154,6 +171,7 @@ What only NullEdge does, as far as we know:
 Honest limits:
   - Option prices are model estimates unless you type real ones; there is
     no live options data feed.
+  - Charts show daily candles only; no tick-by-tick live data.
   - Bots act only when you tap "Run the Claude investors"; they do not run
     in the background.
   - Expired trades settle on the next refresh using the closing price.
