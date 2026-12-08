@@ -120,6 +120,8 @@ Rules they follow:
 
 6. DATA AND PLATFORM
 --------------------
+- First-visit welcome card: explains the Bigdata.com connector, checks the
+  connection for real with one tap, and confirms Claude features work.
 - Runs as one HTML page inside Claude, on desktop and iPhone; no install,
   no server, no account beyond Claude.
 - Data is saved privately per user and syncs across devices.

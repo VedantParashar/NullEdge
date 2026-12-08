@@ -10,6 +10,16 @@
 
 ![Board on desktop](docs/screenshots/board-desktop.png)
 
+## Before you start: connect Bigdata.com
+
+NullEdge gets live prices, charts, news and the bots' research from the **Bigdata.com connector** in Claude. It isn't added automatically:
+
+1. Sign in to [claude.ai](https://claude.ai).
+2. Go to **Settings → Connectors**, find **Bigdata.com** and connect it.
+3. Open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and tap **Check connection** on the welcome card. Allow access when Claude asks.
+
+Without it you can still log trades and type prices in by hand, but the chart, news and Claude bots won't have market data. Each person who opens the link gets their own private, empty board.
+
 ## Why it exists
 
 Most paper trading happens in a vacuum: you see a profit or a loss but never whether doing something simpler would have done better. NullEdge answers that for every trade. Each one gets an S&P 500 twin and a set of counterfactual copies, and four Claude bots trade their own portfolios alongside you without ever seeing your trades.
@@ -37,7 +47,7 @@ Full feature list and comparison with similar services: [docs/FEATURES.txt](docs
 
 ## Running it
 
-**In Claude (full app):** open **[NullEdge on Claude](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** on the web, desktop or the iPhone/Android app. Allow the Bigdata.com connector and Claude access when asked.
+**In Claude (full app):** connect Bigdata.com first (see [Before you start](#before-you-start-connect-bigdatacom)), then open **[NullEdge on Claude](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** on the web, desktop or the iPhone/Android app. You need a Claude account; AI features run on your own Claude usage.
 
 **Locally (UI only):**
 

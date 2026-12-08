@@ -78,6 +78,7 @@ textarea{min-height:80px;resize:vertical}
 .strat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-top:1px solid var(--line)}
 .cfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}@media(max-width:600px){.cfg{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* loading */
+.setup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}.setup .note{margin:4px 0 0}@media(max-width:600px){.setup{grid-template-columns:1fr}}
 .skel{display:block;border-radius:8px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:skel 1.2s ease-in-out infinite}
 @keyframes skel{to{background-position:-200% 0}}
 </style>
@@ -86,6 +87,14 @@ textarea{min-height:80px;resize:vertical}
 
 <section class="band" data-view="board"><div class="wrap">
   <h1 class="brand">NullEdge</h1>
+  <div class="card" id="welcome" hidden>
+    <h2>Welcome to NullEdge</h2>
+    <p class="note" style="margin:0 0 4px">Two things make it work. Check both once, then you're set.</p>
+    <div class="setup"><div><b>1. Bigdata.com connector</b><p class="note">Live prices, the chart, news and the Claude bots' research all come from it. In claude.ai go to <b>Settings → Connectors</b>, add <b>Bigdata.com</b>, then come back and check.</p><p class="note" id="wBig" aria-live="polite"></p></div><button class="ghost" id="wCheck">Check connection</button></div>
+    <div class="setup"><div><b>2. Claude</b><p class="note" id="wClaude">Checking…</p></div></div>
+    <p class="note">Without Bigdata.com you can still log trades and type prices in by hand.</p>
+    <div class="row"><button id="wDone">Got it</button></div>
+  </div>
   <div class="card hero">
     <div><div class="k">Your paper P&amp;L, after costs</div><div class="v" id="heroVal">€0.00</div><div class="note" id="heroSub"></div></div>
     <div class="side"><div>vs S&amp;P 500, same money<b id="heroSpy">–</b></div><div>In open trades<b id="heroOpen">–</b></div></div>
@@ -368,7 +377,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
   for(const t of S.trades)if(t.src?.startsWith('c:')&&!t.closed&&!t.void&&!t.pending&&!t.filledAtOpen&&!marketOpen(tOpen(t))){t.pending=nextSession(tOpen(t));t.wasOffHours=true;dirty=true}
   if(addSpy())dirty=true;
   if(!S.o7On){S.o7On=1;const add=(a,v)=>a.includes(v)?a:[...a,v];S.models=add(S.models,'opus7');S.show=add(S.show,'c:opus7');S.tv.who=add(S.tv.who,'c:opus7');S.eq=add(S.eq,'c:opus7');dirty=true}
-  fillPending();autoClose();render();if(dirty)flush();
+  fillPending();autoClose();render();welcome();if(dirty)flush();
 })();
 let sample=null,mcp=null;
 use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
@@ -788,6 +797,14 @@ $('#ruleB').onclick=async()=>{const txt=$('#ruleNl').value.trim();if(!txt)return
 $('#ruleDraft').addEventListener('click',e=>{if(e.target.id==='ruleSave'){S.rules.push(draftRule);S.show.push('r:'+draftRule.id);runRules();render();save()}
   if(e.target.id==='ruleSave'||e.target.id==='ruleNo'){$('#ruleDraft').hidden=true;$('#ruleNl').value=''}});
 
+/* ---------- first-visit setup card ---------- */
+// shows until dismissed; checks the connector for real so testers know before they tap around
+function welcome(){$('#welcome').hidden=!!S.welcomed;if(S.welcomed)return;
+  use('sample').then(s=>{$('#wClaude').textContent=s?'✓ Ready: trade parsing, screenshots and the bots work.':'Open this page in Claude while signed in to use trade parsing, screenshots and the bots.'})}
+$('#wCheck').onclick=async()=>{const b=$('#wCheck'),out=$('#wBig');b.disabled=true;out.textContent='Checking…';
+  try{if(!mcp)throw {code:'server_not_connected'};const id=await lookupId('SPY');out.textContent=id?'✓ Connected. Prices, charts and news are ready.':'Connected, but the test lookup returned nothing. Try Refresh in More.'}
+  catch(e){out.textContent='✗ '+mcpMsg(e)}finally{b.disabled=false}};
+$('#wDone').onclick=()=>{S.welcomed=1;$('#welcome').hidden=true;save()};
 /* ---------- prices: Bigdata.com, typed, or pasted ---------- */
 function mcpMsg(e){return ({server_not_connected:'Bigdata.com isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect Bigdata.com in claude.ai Settings → Connectors, or type/paste prices.',
   not_in_manifest:'Bigdata.com isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:'Bigdata.com needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks Bigdata.com here. Type or paste prices.',
