@@ -2,7 +2,7 @@
 
 **Find out if you actually have an edge.** NullEdge is a paper-trading desk for US stocks and options that puts you in a live league table against four independent Claude AI investors, the S&P 500 and a set of simple strategies, all on the same money, the same days and after the same costs.
 
-**Paper trading only. Not investment advice.**
+**[Open NullEdge in Claude →](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** · Paper trading only. Not investment advice.
 
 | Board | Trades | Chart |
 |---|---|---|
@@ -37,7 +37,7 @@ Full feature list and comparison with similar services: [docs/FEATURES.txt](docs
 
 ## Running it
 
-**In Claude (full app):** open the published artifact in Claude on the web, desktop or the iPhone/Android app. Allow the Bigdata.com connector and Claude access when asked.
+**In Claude (full app):** open **[NullEdge on Claude](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** on the web, desktop or the iPhone/Android app. Allow the Bigdata.com connector and Claude access when asked.
 
 **Locally (UI only):**
 
