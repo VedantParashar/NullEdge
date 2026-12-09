@@ -108,7 +108,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
     <div class="row"><button id="wDone">Got it, hide this</button></div>
   </details>
   <div class="card hero">
-    <div><div class="k">You vs the S&amp;P 500, same money, after costs</div><div class="v" id="heroVal">–</div><div class="note" id="heroSub"></div></div>
+    <div><div class="k">You vs the S&amp;P 500, same money, after costs</div><div class="v" id="heroVal">–</div><div class="note" id="heroSub"></div><button class="ghost" id="shareB" hidden style="margin-top:12px">Save a share image</button></div>
     <div class="side"><div>Your rank<b id="heroRank">–</b></div><div>In open trades<b id="heroOpen">–</b></div></div>
   </div>
   <div class="card">
@@ -437,7 +437,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
 let sample=null,mcp=null;
 use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
 use('mcp').then(m=>{mcp=m;if(m&&loaded)$('#refresh').disabled=false;if(!m){$('#refresh').disabled=true;$('#pxNote').textContent='Live prices need this page opened in Claude with Bigdata.com connected. Type or paste prices meanwhile.'}});
-use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true});
+use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true;$('#shareB').hidden=!d});
 
 /* ---------- comparison strategies ---------- */
 function shadows(t){
@@ -1083,6 +1083,24 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   const rd=el.dataset.rd;if(rd){S.rules=S.rules.filter(x=>x.id!==rd);render();save()}});
 $('#copyJ').onclick=()=>navigator.clipboard.writeText(JSON.stringify(exportObj(),null,1)).then(()=>$('#copyJ').textContent='Copied ✓',()=>{$('#json').value=JSON.stringify(exportObj(),null,1);$('#importNote').textContent='Copy was blocked; the JSON is in the box above. Select it all and copy.'});
 $('#dlJ').onclick=()=>dl.save({filename:'nulledge-'+today()+'.json',data:JSON.stringify(exportObj(),null,1)}).then(()=>$('#importNote').textContent='Saved.',e=>$('#importNote').textContent=e.code==='declined'?'Download cancelled.':e.code==='host_unavailable'?'This app can’t save files; use Copy JSON instead.':'Download unavailable here; use Copy JSON.');
+// a league image to post anywhere: returns vs the S&P in % only, never euro amounts
+function shareCanvas(){const c=document.createElement('canvas');c.width=1200;c.height=630;const g=c.getContext('2d'),cs=getComputedStyle(document.documentElement),tok=n=>cs.getPropertyValue(n).trim()||'#8A93A6',col=v=>v.startsWith('var(')?tok(v.slice(4,-1)):v;
+  const F='Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',m=stats(),me=m.me,nm={...WHO,spy:['S&P 500 twin','var(--mute)']};
+  const rows=Object.entries(m).filter(([k,x])=>nm[k]&&x.en&&(k==='me'||k==='spy'||k.startsWith('c:'))).sort((a,b)=>b[1].edge-a[1].edge).slice(0,6);
+  const txt=(t,x,y,f,color,al='left')=>{g.font=f+' '+F;g.fillStyle=color;g.textAlign=al;g.fillText(t,x,y)};
+  g.fillStyle=tok('--bg');g.fillRect(0,0,1200,630);
+  txt('NullEdge · paper trading · '+shortD(today()),64,76,'600 24px',tok('--mute'));txt('Me vs Claude vs the S&P 500',64,140,'700 50px',tok('--ink'));
+  if(me?.en){txt(pctS(me.edge)+' per trade vs the S&P 500',64,200,'700 38px',me.edge>0?tok('--pos'):me.edge<0?tok('--neg'):tok('--ink'));
+    txt(`${me.en} trade${me.en===1?'':'s'} · ${me.sure?'clear of luck':`luck check ${me.en}/30 trades`}`,64,238,'500 22px',tok('--mute'))}
+  const top=262,h=rows.length*44+28;let rk=0;g.fillStyle=tok('--card');g.strokeStyle=tok('--line');g.lineWidth=2;g.beginPath();g.roundRect?g.roundRect(64,top,1072,h,12):g.rect(64,top,1072,h);g.fill();g.stroke();
+  rows.forEach(([k,x],i)=>{const y=top+44+i*44;if(k!=='spy')txt(String(++rk),96,y,'600 22px',tok('--mute'));g.fillStyle=col(nm[k][1]);g.beginPath();g.arc(136,y-8,8,0,7);g.fill();
+    txt(nm[k][0],160,y,(k==='me'?'700':'500')+' 26px',tok('--ink'));txt(`${x.en} trade${x.en===1?'':'s'}`,860,y,'500 22px',tok('--mute'),'right');
+    txt(k==='spy'?'yardstick':pctS(x.edge),1104,y,'700 26px',k==='spy'||!x.edge?tok('--mute'):x.edge>0?tok('--pos'):tok('--neg'),'right')});
+  if(!rows.length)txt('No trades with an S&P twin yet.',96,top+46,'500 24px',tok('--mute'));
+  txt('Average return per trade minus its S&P twin. Estimated option prices.',64,600,'500 19px',tok('--mute'));
+  txt('github.com/VedantParashar/NullEdge',1136,600,'600 19px',tok('--mute'),'right');return c}
+$('#shareB').onclick=()=>{const b=$('#shareB');shareCanvas().toBlob(blob=>dl.save({filename:'nulledge-league-'+today()+'.png',data:blob}).then(()=>{b.textContent='Saved ✓';setTimeout(()=>b.textContent='Save a share image',2500)},
+  e=>{b.textContent=e.code==='declined'?'Save a share image':e.code==='host_unavailable'?'Open in a browser to save images':'Saving images is unavailable here'}),'image/png')};
 // closed, non-voided trades for a spreadsheet: one row each, attribution in €
 function csv(){const q=v=>{const x=String(v??'');return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
   const head=['strategy','ticker','legs','opened','closed','hold_days','stock_entry','stock_exit','stake_eur','net_pnl_eur','return_pct','from_price_eur','from_time_eur','from_vol_eur','costs_eur','exit_reason','post_mortem','thesis'];

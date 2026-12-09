@@ -95,6 +95,9 @@ Rules they follow:
   twin's. Also by return %, net EUR, win rate or EUR won per EUR lost.
   Each lane shows a 90% bootstrap range and a luck check: a lane only
   counts as clear of luck after 30 trades with that range away from zero.
+- Share image: one tap saves a 1200x630 picture of the league (you, the
+  bots and the S&P twin, vs-S&P % per trade and trade counts). It shows
+  percentages only, never euro amounts.
 - Portfolio over time: a chart of each trader's total profit or loss per
   market day; pick one trader to add the S&P line.
 - Trades tab: every trade by date for you and each bot, filterable, with a
