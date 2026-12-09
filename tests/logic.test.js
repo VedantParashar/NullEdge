@@ -93,5 +93,21 @@ if(!(v1555<v10*.25)||Math.abs(Tfri*252-(.75/6.5+.25+.75))>1e-6||Math.abs(Tmon*25
 const mg={id:'mg',src:'me',ticker:'MGX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'call',side:1,K:102,exp:addDays(9),prem:2.5,iv:.45}]};S.px.MGX={c:101,prev:100,d:today()};S.trades.push(mg);
 const T0=Math.max((expAt(mg.legs[0].exp)-Date.now())/31557600000,1/(252*6.5)),before=bsOld('call',101,102,T0,.45);S.clockV2=0;migrateClock(Date.now());const after=bs('call',101,102,yrsAt(mg.legs[0].exp),mg.legs[0].iv);
 console.log('migration value',before.toFixed(4),'->',after.toFixed(4),'iv',mg.legs[0].iv.toFixed(3));if(Math.abs(before-after)>.002)throw new Error('migration moved the value');
+// chance of profit = risk-neutral probability of finishing past the breakeven(s); time decay is negative for a long option
+S.px.ODX={c:100,prev:100,d:today()};const oc={id:'oc',src:'me',ticker:'ODX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now(),legs:[{kind:'call',side:1,K:100,exp:addDays(30),prem:4,iv:.3}]};
+const os={...oc,id:'os',legs:[{kind:'call',side:1,K:100,exp:addDays(30),prem:4,iv:.3},{kind:'put',side:1,K:100,exp:addDays(30),prem:5,iv:.3}]};
+const Tod=yrsAt(addDays(30)),ab=x=>N((Math.log(100/x)+(RATE-.045)*Tod)/(.3*Math.sqrt(Tod))),xc=odds(oc),xs2=odds(os);
+console.log('odds call',xc.p.toFixed(4),'decay/day',xc.dec.toFixed(3),'| straddle',xs2.p.toFixed(4),'|',oddsText(oc));
+if(Math.abs(xc.p-ab(104))>1e-3||!(xc.dec<0)||Math.abs(xs2.p-(1-(ab(91)-ab(109))))>1e-3||!oddsText(oc).includes('%'))throw new Error('odds');
+// earnings: the earliest future date per ticker; warns only when it lands before expiry
+S.earn={OLD:'2020-01-01'};keepEarn([{ticker:'ERN','release date':addDays(5)+' 08:00'},{ticker:'ERN','release date':addDays(2)},{ticker:'PAST','release date':'2020-01-01'}]);
+if(S.earn.ERN!==addDays(2)||S.earn.PAST||S.earn.OLD)throw new Error('keepEarn '+JSON.stringify(S.earn));
+const et=d=>({ticker:'ERN',legs:[{kind:'call',side:1,K:100,exp:d,prem:1,iv:.3}]});if(earnBefore(et(addDays(3)))!==addDays(2)||earnBefore(et(addDays(1))))throw new Error('earnBefore');
+const one=mdRows(['## Apple Inc. (AAPL)','','| RELEASE DATE | EARNINGS CALL TIME | PERIOD |','|---|---|---|','| 2027-01-28 | 22:00 | Q1 2027 |'].join(String.fromCharCode(10))),many=mdRows(['## Earnings','| TICKER | COMPANY NAME | RELEASE DATE |','|-|-|-|','| MSFT | Microsoft | 2027-01-27 |'].join(String.fromCharCode(10)));
+console.log('earnings rows',JSON.stringify(one),JSON.stringify(many));if(one[0].ticker!=='AAPL'||one[0]['release date']!=='2027-01-28'||many[0].ticker!=='MSFT')throw new Error('earnings table parse');
+// the S&P twin fills at the open or the close of its day, whichever is nearer the trade
+S.hist.SPY=[{d:'2026-12-03',o:600,h:612,l:598,c:610}];const tw=f=>({id:'tw'+f,src:'spy',ticker:'SPY',S0:1,stake:20,fx:1,opened:'2026-12-03',pending:'2026-12-03',fillAt:nyAt('2026-12-03',f),legs:[{kind:'stock',side:1,K:0,exp:'2026-12-10',prem:0,iv:0}]});
+const twA=tw(600),twB=tw(900);S.trades.push(twA,twB);fillPending();console.log('twin fills',twA.S0,twB.S0,twB.filledAtClose);
+if(twA.S0!==600||twB.S0!==610||!twB.filledAtClose||twB.openedAt!==nyAt('2026-12-03',900)||twA.pending||twB.fillAt)throw new Error('twin fill time');
 }`);
 eval(js);

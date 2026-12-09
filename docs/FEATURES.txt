@@ -1,6 +1,6 @@
 NULLEDGE - WHAT IT CAN DO AND WHAT MAKES IT DIFFERENT
 =====================================================
-Last updated: 8 December 2026
+Last updated: 9 December 2026
 
 NullEdge is a paper-trading desk for US stocks and options. You log your own
 trades in plain words or from a screenshot, and it tracks them against four
@@ -27,6 +27,19 @@ also on iPhone through the Claude app)
   uses it for every open trade holding the same contract.
 - Costs: slippage (only on estimated prices), a fee per leg, and the EUR/USD
   rate, all set by you.
+- Risk card in the preview, before anything is saved:
+  - the payoff chart at expiry (solid) and today (dashed), with breakevens
+  - the most you can lose; a warning when a short leg is not covered and the
+    worst case is bigger than the stake, or unlimited
+  - chance of profit at expiry (risk-neutral, from the option prices)
+  - what time costs per trading day if the stock doesn't move
+  - warnings when earnings land before expiry (IV crush), when the stock
+    price typed in is outside that day's high-low range, or when a ticker
+    is not priced in US dollars
+- Contract size: shows how many real contracts your stake buys. US
+  exchanges trade whole contracts only; some CFD brokers allow smaller.
+- Logged late: a trade saved more than 2 hours after the price it uses is
+  marked on its card, since it could have been picked with hindsight.
 
 
 2. THE CLAUDE INVESTORS (AI BOTS)
@@ -56,12 +69,17 @@ Rules they follow:
   - At most 6 open positions per bot.
   - Every trade stores the thesis, risks, exit plan, confidence and the
     news headlines it used.
+  - A decision journal on the Board keeps the last runs: every hold, sell,
+    buy, pass and skip with its reason.
+  - Tickers whose price feed is not in US dollars are refused, and any bot
+    position in them is cancelled.
 
 
 3. BENCHMARKS AND COMPARISON STRATEGIES
 ---------------------------------------
 - S&P 500 twin: every trade by you or a bot gets a copy that puts the same
-  money into SPY on the same day and closes when the original closes.
+  money into SPY on the same day and closes when the original closes. It
+  fills at that day's open or close, whichever is nearer the trade.
   Every trade card says whether it is beating or behind the market.
 - Comparison lanes copy each trade you log: coin flip, cash, just own the
   stock, straddle, do the opposite, fade the move, and your trade with
@@ -72,14 +90,26 @@ Rules they follow:
 
 4. TRACKING AND REVIEW
 ----------------------
-- Board: leaderboard by net EUR, return %, win rate or profit factor, with
-  realised and open P&L shown separately.
+- Board: a headline saying whether you are ahead of or behind the S&P, and
+  a league ranked by "Vs S&P": average return per trade minus its S&P
+  twin's. Also by return %, net EUR, win rate or EUR won per EUR lost.
+  Each lane shows a 90% bootstrap range and a luck check: a lane only
+  counts as clear of luck after 30 trades with that range away from zero.
 - Portfolio over time: a chart of each trader's total profit or loss per
   market day; pick one trader to add the S&P line.
 - Trades tab: every trade by date for you and each bot, filterable, with a
   short plain-English explanation and the full details one tap away.
 - Option valuation: Black-Scholes with the volatility implied by the entry
-  price (5-300% limits), and a split of P&L into price, time and volatility.
+  price (5-300% limits), the USD interest rate, a volatility smile for
+  strikes away from the money, and a trading-hours clock (a session counts
+  0.75 of a day, each night 0.25), so same-day options lose value through
+  the afternoon. Estimated prices use realised volatility plus a premium,
+  plus a bigger expected move when earnings fall before expiry. P&L is split
+  into price, time and volatility.
+- Each open option card shows the payoff chart, breakevens, chance of
+  profit, daily time decay and an earnings warning.
+- Expiry settles at 16:00 New York (13:00 on early-close days) whatever
+  your time zone, and only from prices fetched after that close.
 - Dividends: cash dividends with an ex-date while you hold the shares are
   added to P&L.
 - Stock splits: detected from price history; entry price and strikes are
@@ -116,6 +146,8 @@ Rules they follow:
 - Headlines for any ticker or the whole market on any day.
 - "Why did it move?": Claude explains a day's move from that day's news.
 - Calendar of upcoming earnings and high-impact US economic releases.
+- Earnings dates for your tickers are fetched once a day on refresh and
+  feed the warnings and the estimated volatility.
 
 
 6. DATA AND PLATFORM
@@ -126,6 +158,8 @@ Rules they follow:
   no server, no account beyond Claude.
 - Data is saved privately per user and syncs across devices.
 - JSON export and import (versioned and checked), CSV export.
+- "How the numbers work" under More explains the pricing, the S&P twin,
+  the luck range and the limits in plain words.
 - Market data from the Bigdata.com connector.
 - Daily push reminder on weekdays at 18:03 Berlin time to refresh and run
   the bots.
@@ -176,6 +210,9 @@ Honest limits:
   - Charts show daily candles only; no tick-by-tick live data.
   - Bots act only when you tap "Run the Claude investors"; they do not run
     in the background.
-  - Expired trades settle on the next refresh using the closing price.
+  - Expired trades settle on the first refresh after the 4pm New York
+    close, using that close.
+  - Chance of profit is the risk-neutral figure implied by option prices,
+    not a forecast.
   - Paper results ignore real-world issues like partial fills and
     liquidity, so real trading will be worse.

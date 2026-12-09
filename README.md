@@ -29,10 +29,11 @@ Most paper trading happens in a vacuum: you see a profit or a loss but never whe
 - **Log trades your way:** plain words ("SNDK 90 put expiring 11 Dec, paid 7.42, €20"), a screenshot from any broker (XTB, Trade Republic, IBKR...), or a form. You always confirm a preview first.
 - **Four Claude investors:** Opus, Sonnet and Haiku invest long-term; Opus Short-term trades 0–7 day positions, 0DTE included. They research news, trends and earnings, trade only while the US market is open, and size €50–100 by conviction.
 - **Fair comparison:** an S&P 500 twin for every trade, plus coin flip, cash, just own the stock, straddle, do the opposite, fade the move and fixed exits. Write your own rules in words.
-- **Board:** your P&L and lead over the S&P at a glance, a league table ranked by net €, return %, win rate or profit factor, and a portfolio-over-time chart.
+- **Board:** whether you are ahead of or behind the S&P at a glance, and a league ranked by average return per trade against each trade's S&P twin (or return %, net €, win rate, € won per € lost). Each lane shows a 90% luck range and only counts as skill after 30 trades.
+- **Risk card before you save:** payoff chart, breakevens, the most you can lose (with a warning when a short leg is not covered), chance of profit, time decay per trading day, and an earnings warning when a report lands before expiry.
 - **Chart:** daily candlesticks with SMA 20/50, trade markers, strike lines, and drawing tools (trend lines, horizontals, Fibonacci) saved per ticker.
-- **Honest accounting:** Black-Scholes valuation with implied volatility, slippage and fees, dividends, stock splits, expiry settlement, and real option prices you can type in from your broker.
-- **Review:** a plain-English explanation on every trade, a bot confidence scorecard, post-mortem tags and a one-tap weekly review.
+- **Honest accounting:** Black-Scholes with a volatility smile, a trading-hours clock (nights and weekends count less), the USD interest rate and a bigger move priced in before earnings; slippage and fees, dividends, stock splits, settlement at the 4pm New York close, and real option prices you can type in from your broker. Non-US listings are refused rather than mispriced.
+- **Review:** a plain-English explanation on every trade, a bot confidence scorecard, post-mortem tags and a one-tap weekly review, a journal of every bot decision (including passes), and a "logged late" mark on trades entered more than 2 hours after their price.
 - **News:** headlines for any ticker or day, "why did it move?" explanations, and an earnings and economic calendar.
 
 Full feature list and comparison with similar services: [docs/FEATURES.txt](docs/FEATURES.txt).
@@ -81,5 +82,6 @@ tests/logic.test.js     logic tests (Node)
 - Option values are model estimates unless you type a real price; there is no live options feed.
 - Charts use daily candles; no intraday data.
 - The bots act when you tap "Run the Claude investors", not in the background.
-- Interest rates are ignored, and one EUR/USD rate is used per trade.
+- One EUR/USD rate is used per trade; currency moves are ignored.
+- Chance of profit is the risk-neutral figure implied by option prices, not a forecast.
 - Margin for short options is Reg-T style, with no offset for long legs.
