@@ -54,5 +54,44 @@ S.trades.push({id:'cb1',src:'c:opus',ticker:'NVDA',S0:140,stake:80,fx:1,opened:a
  {id:'cb2',src:'c:opus',ticker:'NVDA',S0:150,stake:50,fx:1,opened:addDays(-3),openedAt:Date.now()-3*864e5,claude:{confidence:'low'},legs:[{kind:'stock',side:1,K:0,exp:addDays(200),prem:150,iv:0}]});
 const cs=confStats()['c:opus'];if(!(cs.high.n===1&&cs.low.n===1&&cs.high.ret>0&&cs.low.ret<0))throw new Error('conf '+JSON.stringify(cs));
 const wf=weekFacts();if(!wf.lanes.some(l=>l.src==='c:opus'))throw new Error('week '+JSON.stringify(wf.lanes));console.log('conf+week ok', JSON.stringify(cs.high), wf.lanes.length+' lanes');
+// currency guard: Bigdata.com prices foreign companies on their home exchange
+const NL=String.fromCharCode(10),tbl=(id,c,row)=>['### '+id+' ('+c+')','','| Date | Open | High | Low | Close | Volume | Change % |','|---|---|---|---|---|---|---|',row].join(NL);
+const ph=parseHist({payload:tbl('9417FE','TWD','| 2026-12-09 | 2110 | 2135 | 2100 | 2120 | 1 | 0 |')+NL+NL+tbl('672082','USD','| 2026-12-09 | 722.22 | 727.64 | 714.55 | 724.75 | 1 | 0 |')});
+if(ph['9417FE'].ccy!=='TWD'||ph['672082'].ccy!=='USD'||ph['672082'][0].c!==724.75)throw new Error('ccy parse '+JSON.stringify(ph));
+S.px.TSM={c:2120};S.hist.TSM=[{d:'2026-12-09',c:2120}];const tsmBot={id:'tb',src:'c:haiku',ticker:'TSM',S0:2130,stake:40,fx:.92,opened:'2026-12-08',openedAt:Date.now()-864e5,thesis:'x',legs:[{kind:'stock',side:1,K:0,exp:'2027-06-06',prem:2130,iv:0}]};S.trades.push(tsmBot,spyCopy(tsmBot));
+if(!foreign('TSM',ph['9417FE'])||S.px.TSM||S.hist.TSM||S.bad.TSM!=='TWD')throw new Error('foreign flag');voidForeign('TSM');
+if(!tsmBot.void||!S.trades.filter(x=>x.parent==='tb').every(x=>x.void))throw new Error('void foreign');if(foreign('SPY',ph['672082']))throw new Error('usd flagged');
+console.log('ccy guard ok |',tsmBot.voidWhy);
+console.log('clip', JSON.stringify(clip('The bounce played out. With two days left the position is closed to lock it in.',40)), JSON.stringify(clip('one two three four five six',12)));
+// strict lookup: GOLD must not resolve to a foreign company that merely matched the search
+mcp={callTool:async(sv,tool,a)=>({payload:[{results:a.query==='GOLD'?[{id:'1E0598',name:'Gold by Gold SA',listing_values:['XPAR:ALGLD'],listing_type:'PUBLIC'}]:[{id:'5FJWA4',name:'Invesco QQQ Trust',listing_values:['XNAS:QQQ']}]}]})};
+delete S.ids.GOLD;delete S.ids.QQQ;Promise.all([lookupId('GOLD'),lookupId('QQQ')]).then(([g,q])=>{if(g!==null||q!=='5FJWA4')throw new Error('lookup '+g+' '+q);console.log('strict lookup ok')});
+// breakevens and spread wording
+const mkT=(legs,S0=100)=>({id:'b'+Math.random(),src:'me',ticker:'XYZ',S0,stake:20,fx:1,opened:today(),openedAt:Date.now(),legs:legs.map(l=>({iv:.4,...l}))});
+const be=t=>breakevens(t).map(x=>+x.S.toFixed(2)+(x.up?'u':'d')).join(',');
+const call=mkT([{kind:'call',side:1,K:100,exp:'2027-01-15',prem:5}]),strad=mkT([{kind:'call',side:1,K:100,exp:'2027-01-15',prem:5},{kind:'put',side:1,K:100,exp:'2027-01-15',prem:4}]);
+const cspr=mkT([{kind:'call',side:1,K:100,exp:'2027-01-15',prem:5},{kind:'call',side:-1,K:110,exp:'2027-01-15',prem:2}]),sput=mkT([{kind:'put',side:-1,K:95,exp:'2027-01-15',prem:3}]);
+const ironfly=mkT([{kind:'call',side:-1,K:100,exp:'2027-01-15',prem:5},{kind:'put',side:-1,K:100,exp:'2027-01-15',prem:5},{kind:'call',side:1,K:110,exp:'2027-01-15',prem:1},{kind:'put',side:1,K:90,exp:'2027-01-15',prem:1}]);
+console.log('BE call',be(call),'| straddle',be(strad),'| call spread',be(cspr),'| short put',be(sput),'| iron fly',be(ironfly));
+if(be(call)!=='105u'||be(strad)!=='91d,109u'||be(cspr)!=='103u'||be(sput)!=='92u'||be(ironfly)!=='92u,108d')throw new Error('breakevens wrong');
+S.px.XYZ={c:100,prev:100,d:today()};
+const ps=plain(strad),pi=plain(ironfly),pc=plain(cspr);console.log('PLAIN straddle |',ps);console.log('PLAIN ironfly |',pi);console.log('PLAIN spread |',pc);
+if(!ps.includes('loses money at expiry if XYZ closes between '+String.fromCharCode(36)+'91.00')||!pi.includes('makes money at expiry only if XYZ closes between '+String.fromCharCode(36)+'92.00')||!pc.includes('call spread')||pc.includes('other legs'))throw new Error('plain spread/breakeven wording');
+// expiry is the New York close whatever the device timezone; intraday rows never settle a trade
+const iso=x=>new Date(x).toISOString();console.log('expAt', iso(expAt('2026-12-11')), iso(expAt('2027-07-09')), iso(expAt('2026-12-24')));
+if(iso(expAt('2026-12-11'))!=='2026-12-11T21:00:00.000Z'||iso(expAt('2027-07-09'))!=='2027-07-09T20:00:00.000Z'||iso(expAt('2026-12-24'))!=='2026-12-24T18:00:00.000Z')throw new Error('expAt');
+const ex='2026-12-04',intr={id:'intr',src:'me',ticker:'ZZZ',S0:100,stake:20,fx:1,opened:'2026-12-01',openedAt:Date.parse('2026-12-01T15:00:00Z'),legs:[{kind:'call',side:1,K:100,exp:ex,prem:3,iv:.4}]};S.trades.push(intr);
+S.hist.ZZZ=[{d:'2026-12-03',c:101},{d:ex,c:104}];S.px.ZZZ={c:104,prev:101,d:ex,at:Date.parse('2026-12-04T19:00:00Z')};autoClose();
+if(intr.closed||!intr.needsClose)throw new Error('settled on an intraday row');
+S.px.ZZZ={c:106,prev:101,d:ex,at:Date.parse('2026-12-04T21:30:00Z')};S.hist.ZZZ=[{d:'2026-12-03',c:101},{d:ex,c:106}];autoClose();
+if(intr.closed?.S!==106||intr.closed.date!==ex||Math.abs(intr.closed.V-6)>1e-9)throw new Error('settle after close '+JSON.stringify(intr.closed));console.log('settle ok', JSON.stringify(intr.closed));
+// trading clock: a same-day option keeps losing value through the session; a weekend is one overnight
+const ny=(d,h,m)=>nyAt(d,h*60+m),T10=yrsAt('2026-12-11',ny('2026-12-11',10,0)),T1555=yrsAt('2026-12-11',ny('2026-12-11',15,55)),Tfri=yrsAt('2026-12-14',ny('2026-12-11',15,0)),Tmon=yrsAt('2026-12-14',ny('2026-12-14',9,0));
+const v10=bs('call',600,600,T10,.2),v1555=bs('call',600,600,T1555,.2);console.log('0DTE ATM 10:00',v10.toFixed(2),'15:55',v1555.toFixed(2),'| fri->mon days',(Tfri*252).toFixed(3),'mon pre-open',(Tmon*252).toFixed(3));
+if(!(v1555<v10*.25)||Math.abs(Tfri*252-(.75/6.5+.25+.75))>1e-6||Math.abs(Tmon*252-1)>1e-6)throw new Error('trading clock');
+// migration keeps today's value of an open option exactly
+const mg={id:'mg',src:'me',ticker:'MGX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'call',side:1,K:102,exp:addDays(9),prem:2.5,iv:.45}]};S.px.MGX={c:101,prev:100,d:today()};S.trades.push(mg);
+const T0=Math.max((expAt(mg.legs[0].exp)-Date.now())/31557600000,1/(252*6.5)),before=bsOld('call',101,102,T0,.45);S.clockV2=0;migrateClock(Date.now());const after=bs('call',101,102,yrsAt(mg.legs[0].exp),mg.legs[0].iv);
+console.log('migration value',before.toFixed(4),'->',after.toFixed(4),'iv',mg.legs[0].iv.toFixed(3));if(Math.abs(before-after)>.002)throw new Error('migration moved the value');
 }`);
 eval(js);
