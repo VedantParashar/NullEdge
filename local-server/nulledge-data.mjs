@@ -5,7 +5,7 @@
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -78,7 +78,7 @@ async function priceOne(tk, from, to) {
   return pricesNasdaq(tk, from, to);
 }
 async function prices({ tickers, from, to }) {
-  const tks = [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, 30);
+  const tks = [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, 120);
   if (!tks.length) throw new Error('give tickers, e.g. ["AAPL","SPY"]');
   const f = DATE.test(from) ? from : addDays(today(), -90), t = DATE.test(to) ? to : today();
   const out = {};
@@ -102,11 +102,31 @@ function rss(xml) {
     return { title, url: ent(tag(x, 'link')), source: src, published: isNaN(pub) ? '' : pub.toISOString().slice(0, 16).replace('T', ' '), summary: summary.startsWith(title) ? '' : summary.slice(0, 600) };
   }).filter(x => x.title && /^https:\/\//.test(x.url));
 }
-async function news({ ticker, name, date, limit }) {
+// many tickers at once: a few Google searches of several names each, items matched back to their company by name or ticker
+const shortName = n => String(n || '').replace(/["()]/g, '').replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|Limited|plc|Holdings?|Group|N\.V\.|S\.A\.|SE|AG|Trust|ETF.*|Series.*)$/i, '').replace(/^The\s+/i, '').trim().slice(0, 50);
+// headlines say "Costco", not "Costco Wholesale": use a distinctive first word when there is one
+const GENERIC = new Set(['bank', 'general', 'united', 'american', 'first', 'international', 'home', 'advanced', 'applied', 'global', 'state', 'national', 'invesco', 'ishares', 'spdr', 'vanguard']);
+const keyName = n => { const sn = shortName(n), w = sn.split(/\s+/)[0].replace(/\.com$/i, ''); return w.length >= 4 && !GENERIC.has(w.toLowerCase()) ? w : sn; };
+async function newsMany(tickers, names, d, per) {
+  const tks = [...new Set(tickers.map(t => String(t).toUpperCase()))].filter(t => TICKER.test(t)).slice(0, 120), byTicker = {};
+  const groups = []; for (let i = 0; i < tks.length; i += 6) groups.push(tks.slice(i, i + 6));
+  await pool(groups, 2, async g => {
+    const terms = g.map(tk => { const n = keyName(names?.[tk]); return n ? `"${n}"` : `"${tk}"`; });
+    let items = [];
+    try { items = rss(await get(`https://news.google.com/rss/search?q=${encodeURIComponent(`(${terms.join(' OR ')}) stock after:${addDays(d, -2)} before:${addDays(d, 1)}`)}&hl=en-US&gl=US&ceid=US:en`, 'text')); } catch { /* this group gets no headlines */ }
+    for (const tk of g) {
+      const n = keyName(names?.[tk]).toLowerCase(), re = new RegExp(`(^|[^A-Z])${tk.replace(/[.\-^]/g, '\\$&')}([^A-Z]|$)`);
+      byTicker[tk] = items.filter(x => (n && x.title.toLowerCase().includes(n)) || re.test(x.title)).sort((a, b) => (a.published < b.published ? 1 : -1)).slice(0, per);
+    }
+  });
+  return { byTicker };
+}
+async function news({ ticker, tickers, names, name, date, limit }) {
+  if (Array.isArray(tickers) && tickers.length) return newsMany(tickers, names || {}, DATE.test(date) ? date : today(), Math.min(10, Math.max(1, +limit || 4)));
   const tk = ticker && TICKER.test(String(ticker).toUpperCase()) ? String(ticker).toUpperCase() : '';
   const d = DATE.test(date) ? date : today(), n = Math.min(20, Math.max(1, +limit || 12));
   // a short company name finds far more than a ticker that is also a word (COST, NOW, ALL)
-  const short = String(name || '').replace(/["()]/g, '').replace(/,?\s+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|plc|Holdings?|Group|N\.V\.|S\.A\.|SE|AG|Trust|ETF.*)$/i, '').replace(/^The\s+/i, '').trim().slice(0, 50);
+  const short = shortName(name);
   const q = tk ? (short ? `"${short}" (stock OR shares OR ${tk})` : `"${tk}" stock`) : '"stock market" OR "Wall Street" stocks';
   const lists = [];
   if (tk && d >= addDays(today(), -2)) lists.push(get(`https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(tk)}&region=US&lang=en-US`, 'text').then(rss).then(l => l.map(x => ({ ...x, source: x.source || 'Yahoo Finance' }))).catch(() => []));
@@ -146,9 +166,9 @@ async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ le
 // ---- MCP over stdio: newline-delimited JSON-RPC ----
 const TOOLS = [
   { name: 'prices', description: 'Daily OHLC prices for US stocks and ETFs, with dividends, splits, currency and exchange. Returns {tickers:{TICKER:{currency,exchange,us,name,rows:[{d,o,h,l,c}],dividends,splits}|{error}}}.',
-    inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 30 tickers, e.g. ["AAPL","SPY"]' }, from: { type: 'string', description: 'YYYY-MM-DD, default 90 days ago' }, to: { type: 'string', description: 'YYYY-MM-DD, default today' } }, required: ['tickers'] }, run: prices },
-  { name: 'news', description: 'Headlines for one ticker or the whole US market around a date (that day and the two before). Returns {items:[{title,url,source,published,summary}]}.',
-    inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'Omit for market news' }, name: { type: 'string', description: 'Company name, improves matching' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, limit: { type: 'number' } } }, run: news },
+    inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 120 tickers, e.g. ["AAPL","SPY"]' }, from: { type: 'string', description: 'YYYY-MM-DD, default 90 days ago' }, to: { type: 'string', description: 'YYYY-MM-DD, default today' } }, required: ['tickers'] }, run: prices },
+  { name: 'news', description: 'Headlines for one ticker, many tickers, or the whole US market around a date (that day and the two before). One ticker or market: {items:[{title,url,source,published,summary}]}. With tickers: {byTicker:{TICKER:[items]}}.',
+    inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'One ticker; omit (and tickers) for market news' }, tickers: { type: 'array', items: { type: 'string' }, description: 'Many tickers at once (up to 120)' }, name: { type: 'string', description: 'Company name for ticker, improves matching' }, names: { type: 'object', description: 'Company names by ticker, for tickers' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, limit: { type: 'number', description: 'Items, per ticker when using tickers' } } }, run: news },
   { name: 'earnings', description: 'Upcoming earnings dates for the given tickers over the next N days (default 45; the first call takes a few seconds, later calls are cached). Returns {earnings:[{ticker,date,time}]}.',
     inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' } }, days: { type: 'number' } }, required: ['tickers'] }, run: earnings },
 ];

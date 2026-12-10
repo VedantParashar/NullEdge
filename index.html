@@ -848,18 +848,19 @@ $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),o
   btn.disabled=true;srcDown={};const step=t=>{btn.textContent=t;note.textContent=t},log=[],run=Date.now();
   // every decision, including holds and passes, goes in the bot journal (last 60 kept)
   const jr=(src,act,tk,why,x={})=>{(S.runs??=[]).push({run,at:Date.now(),src,act,tk:tk||'',why:clip(String(why||''),220),...x});if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)};
-  try{step('Reading today’s market news…');let mkt=[];try{mkt=await loadNews('MARKET',today())}catch(e){if(FATAL.includes(e.code))throw e}
+  const pre=botPrefetch();
+  try{step('Loading market data…');await pre;step('Reading today’s market news…');let mkt=[];try{mkt=await loadNews('MARKET',today())}catch(e){if(FATAL.includes(e.code))throw e}
     let macro=[];try{macro=(await econ(today(),addDays(30),['HIGH'])).filter(x=>x._sec.startsWith('upcoming')).map(x=>`${x.date} ${x.indicator}`)}catch(e){}
     const headlines=mkt.slice(0,10).map((x,i)=>`[M${i+1}] ${x.h} | ${x.text.slice(0,220)}`).join('\n')||'none found';
     // research packet for any set of tickers: trend, vol, headlines, earnings (cached across models)
     const research=async(tks,refs)=>{
       const nyT=nyParts(Date.now()).d,need=tks.filter(tk=>!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
       if(need.length)try{const h=await getHist(need.slice(0,10),addDays(-90));
-        for(const tk of need){const x=h[tk];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code)&&!creditErr(e))throw e;log.push('price data failed for '+need.join(', ')+' ('+(creditErr(e)?SRCN[e.src]+' is out of credits':(e.message||e.code)).slice(0,80)+')')}
-      let earn=[];try{earn=await getEarn(tks,90);keepEarn(earn)}catch(e){}
+        for(const tk of need){const x=h[tk];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code)&&!creditErr(e)&&!gestureErr(e))throw e;if(!gestureErr(e))log.push('price data failed for '+need.join(', ')+' ('+(creditErr(e)?SRCN[e.src]+' is out of credits':(e.message||e.code)).slice(0,80)+')')}
+      if(tks.some(tk=>!S.earn?.[tk]))try{keepEarn(await getEarn(tks,90))}catch(e){}
       const out=[];for(const tk of tks){if(S.bad[tk]||!(S.hist[tk]?.length>5))continue;let n=[];try{n=(await loadNews(tk,today())).slice(0,4)}catch(e){if(FATAL.includes(e.code))throw e}
-        const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=earn.find(x=>x.ticker===tk);
-        out.push(`${tk} (${S.names[tk]||''}, ${S.sectors[tk]||'?'}): last ${c[L-1]}, 1d ${r(1)}, 1w ${r(5)}, 1m ${r(21)}, 3m ${r(Math.min(63,L-1))}, 3m range ${Math.min(...c)}-${Math.max(...c)}, realised vol ${((rv(tk)??neutralVol(tk))*100).toFixed(0)}%${e?`, next earnings ${e['release date']}`:''}
+        const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=S.earn?.[tk];
+        out.push(`${tk} (${S.names[tk]||''}, ${S.sectors[tk]||'?'}): last ${c[L-1]}, 1d ${r(1)}, 1w ${r(5)}, 1m ${r(21)}, 3m ${r(Math.min(63,L-1))}, 3m range ${Math.min(...c)}-${Math.max(...c)}, realised vol ${((rv(tk)??neutralVol(tk))*100).toFixed(0)}%${e?`, next earnings ${e}`:''}
 ${n.map(x=>{refs.push(x);return `  [${refs.length}] ${x.t} ${x.h} | ${x.text.slice(0,200)}`}).join('\n')||'  no recent headlines'}`)}return out};
     for(const m of models){const src='c:'+m,name=MODELS[m][0],short=!!MODELS[m][3],role=short?'a short-term trader (every position lasts 7 days at most, same-day 0DTE options allowed)':'a long-term investor',ev7=macro.filter(x=>x<=addDays(7)+'~');
       // 1) review own holdings like a long-term investor: hold or sell, with a reason
@@ -962,6 +963,7 @@ $('#wCheck').onclick=async()=>{const b=$('#wCheck'),out=$('#wBig');b.disabled=tr
 $('#wDone').onclick=()=>{S.welcomed=1;$('#welcome').hidden=true;save()};
 /* ---------- prices: from a data source, typed, or pasted ---------- */
 function mcpMsg(e){const n=SRCN[e.src]||'Bigdata.com';
+  if(gestureErr(e))return 'The data server on your computer only answers right after you tap something in NullEdge. Tap the button again.';
   if(e.src==='local'&&['server_not_connected','not_in_manifest'].includes(e.code))return 'The NullEdge data server on your computer isn’t reachable. It works only in the Claude desktop app with the server set up (see the README), or switch the data source to Bigdata.com. You can also type or paste prices.';
   if(creditErr(e))return n+' is out of credits. Set up the free NullEdge data server on your computer (see the README), top up at bigdata.com, or type or paste prices.';
   return ({server_not_connected:n+' isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect '+n+' in claude.ai Settings → Connectors, or type/paste prices.',
@@ -986,15 +988,17 @@ const dAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+
 const LX='host:nulledge-data',SRCN={local:'your computer',bigdata:'Bigdata.com'};
 let srcDown={},lastSrc='';
 const creditErr=e=>/credit|quota|insufficient|payment/i.test(String(e?.message||''));
+// a server on the user's computer answers only right after a click in the page; later calls in a long run are refused
+const gestureErr=e=>/right after you act|click into the artifact/i.test(String(e?.message||''));
 const srcOrder=()=>({local:['local'],bigdata:['bigdata']})[S.dsrc]||['local','bigdata'];
 // try each source in order; one that is missing, declined or out of credits is skipped for the rest of this action
-async function viaSrc(fns){let last=null;for(const p of srcOrder()){if(!fns[p]||srcDown[p])continue;
-  try{const v=await fns[p]();lastSrc=p;return v}catch(e){last={...e,code:e?.code,message:e?.message,src:p};if(FATAL.includes(e?.code)||creditErr(e))srcDown[p]=last}}
+async function viaSrc(fns,only){let last=null;for(const p of only?[only]:srcOrder()){if(!fns[p]||srcDown[p])continue;
+  try{const v=await fns[p]();lastSrc=p;return v}catch(e){last={...e,code:e?.code,message:e?.message,src:p};if(FATAL.includes(e?.code)||creditErr(e)||gestureErr(e))srcDown[p]=last}}
   throw last||{message:'No market data source is available.'}}
 const txtOf=r=>typeof r?.payload==='string'?r.payload:(r?.content||[]).map(c=>c.text||'').join('\n');
 const pj=r=>{let p=r?.payload??r?.structuredContent;if(typeof p==='string')try{p=JSON.parse(p)}catch(e){}return p&&typeof p==='object'&&!Array.isArray(p.content)?p:JSON.parse(txtOf(r))};
 // daily candles since `from` (YYYY-MM-DD) → {TICKER: rows}; rows.ccy flags anything not priced in USD on a US exchange
-async function getHist(tks,from,to){tks=[...new Set(tks)];if(!tks.length)return {};return viaSrc({
+async function getHist(tks,from,to,only){tks=[...new Set(tks)];if(!tks.length)return {};return viaSrc({
   local:async()=>{const out={},p=pj(await mcp.callTool(LX,'prices',{tickers:tks,from,...(to?{to}:{})}));
     for(const [tk,v] of Object.entries(p?.tickers||{})){if(!v||v.error||!Array.isArray(v.rows))continue;const rows=v.rows.filter(x=>x.d&&x.c>0);rows.ccy=v.us===false?(v.currency==='USD'?'USD off a US exchange':v.currency||'?'):v.currency||'USD';out[tk]=rows;
       if(v.name)S.names[tk]=String(v.name);const m=new Map((S.divs[tk]?.list||[]).map(x=>[x.d,x]));for(const x of v.dividends||[])if(x.d&&x.amt>0)m.set(x.d,{d:x.d,amt:+x.amt});S.divs[tk]={at:Date.now(),list:[...m.values()].sort((a,b)=>a.d<b.d?-1:1).slice(-12)}}return out},
@@ -1002,32 +1006,44 @@ async function getHist(tks,from,to){tks=[...new Set(tks)];if(!tks.length)return 
     // the price tool serves at most ~92 days per call
     for(let i=0;i<ok.length;i+=10){const b=ok.slice(i,i+10);for(let a=from;a<=end;a=dAdd(a,90)){const z=dAdd(a,89)<end?dAdd(a,89):end;
       const h=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:b.map(tk=>ids[tk]),start_date:a,end_date:z}));
-      for(const tk of b){const x=h[ids[tk]];if(!x)continue;const prev=out[tk]||[];out[tk]=[...prev,...x];out[tk].ccy=x.ccy||prev.ccy}}}return out}})}
+      for(const tk of b){const x=h[ids[tk]];if(!x)continue;const prev=out[tk]||[];out[tk]=[...prev,...x];out[tk].ccy=x.ccy||prev.ccy}}}return out}},only)}
 // upcoming earnings → rows shaped like the calendar table: {ticker,'release date','earnings call time',period}
-async function getEarn(tks,days=60){tks=[...new Set(tks)].filter(Boolean);if(!tks.length)return [];return viaSrc({
+async function getEarn(tks,days=60,only){tks=[...new Set(tks)].filter(Boolean);if(!tks.length)return [];return viaSrc({
   local:async()=>(pj(await mcp.callTool(LX,'earnings',{tickers:tks,days:Math.min(days,45)}))?.earnings||[]).map(x=>({ticker:String(x.ticker||''),'release date':String(x.date||''),'earnings call time':String(x.time||''),period:''})),
   bigdata:async()=>{const ids=[];for(const tk of tks){const id=S.ids[tk]||await lookupId(tk);if(id)ids.push(id)}if(!ids.length)return [];
     const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:ids.slice(0,100),categories:['earnings-call'],start_date:today(),end_date:addDays(days)}});
-    return mdRows(txtOf(r)).filter(x=>x.ticker&&x['release date'])}})}
+    return mdRows(txtOf(r)).filter(x=>x.ticker&&x['release date'])}},only)}
+// the bots' whole universe in three calls at the moment of the click, while a server on the user's computer still answers
+async function botPrefetch(){if(!srcOrder().includes('local'))return;const nyT=nyParts(Date.now()).d;
+  const all=[...new Set([...S.trades.filter(t=>t.src.startsWith('c:')&&!t.closed&&!t.void).map(t=>t.ticker),'SPY','QQQ','IWM',...UNIVERSE])].filter(tk=>!S.bad[tk]);
+  const stale=all.filter(tk=>!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
+  const nm=v=>({h:String(v.title||'(no headline)'),t:String(v.published||''),src:String(v.source||''),url:safeUrl(v.url),text:String(v.summary||'').slice(0,700)});
+  await Promise.allSettled([
+    stale.length&&getHist(stale,addDays(-90),null,'local').then(h=>{for(const tk of stale){const x=h[tk];if(x?.length>5&&!foreign(tk,x)){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}),
+    viaSrc({local:async()=>{const p=pj(await mcp.callTool(LX,'news',{tickers:all,names:Object.fromEntries(all.map(tk=>[tk,S.names[tk]||''])),date:today(),limit:4}));for(const [tk,l] of Object.entries(p?.byTicker||{}))newsCache[tk+'|'+today()]=(l||[]).map(nm)}},'local'),
+    loadNews('MARKET',today()),
+    getEarn(all,90,'local').then(keepEarn)])}
 $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
   const b=$('#refresh');b.disabled=true;srcDown={};let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
   // fetch only the days not saved yet (3 days of overlap catch revised closes); new tickers get 90 days, and open expiries keep their history
   const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0];
   const fromOf=tk=>{const last=S.hist[tk]?.at(-1)?.d;let f=last?dAdd(last,-3):addDays(-90);if(early&&!S.hist[tk]?.some(x=>x.d<=dAdd(early,-3)))f=[f,dAdd(early,-3)].sort()[0];return [f,addDays(-90)].sort()[1]};
-  for(let i=0;i<tks.length&&!fatal;i+=10){const batch=tks.slice(i,i+10);
+  // one request for every ticker, and the earnings request alongside it: a server on your computer only answers right after the click
+  const earnP=S.earnAt!==today()?getEarn(tks,60).then(r=>{keepEarn(r);S.earnAt=today()},()=>{}):null;
+  {const batch=tks;
     try{const hist=await getHist(batch,batch.map(fromOf).sort()[0]);
       for(const tk of batch){const h=hist[tk];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}
         if(!h?.length){pxStat[tk]='no US price data found, kept last price';continue}
         // if the overlapping close moved (a split, revised history), replace rather than mix adjusted and unadjusted rows
         const old=S.hist[tk]||[],o=old.find(x=>x.d===h[0].d),m=new Map((o&&Math.abs(o.c/h[0].c-1)<.005?old:[]).map(x=>[x.d,x]));for(const x of h)m.set(x.d,x);
         S.hist[tk]=[...m.values()].sort((a,c)=>a.d<c.d?-1:1);S.px[tk]={c:h.at(-1).c,prev:S.hist[tk].at(-2)?.c,d:h.at(-1).d,at:Date.now()};pxStat[tk]=''}}
-    catch(e){if(FATAL.includes(e.code)||creditErr(e)){fatal=e;break}for(const tk of batch)pxStat[tk]='refresh failed, kept last price';fails+=batch.length}
+    catch(e){if(FATAL.includes(e.code)||creditErr(e)||gestureErr(e))fatal=e;else{for(const tk of batch)pxStat[tk]='refresh failed, kept last price';fails+=batch.length}}
     done+=batch.length;prog();render()}
   if(!fatal&&lastSrc==='bigdata'&&!srcDown.bigdata)for(const tk of [...new Set(S.trades.filter(t=>!t.closed&&t.ticker!=='SPY'&&t.legs.some(l=>l.kind==='stock')).map(t=>t.ticker))]){if(!S.ids[tk]||Date.now()-(S.divs[tk]?.at||0)<20*36e5)continue;
     try{const r=await mcp.callTool(BX,'bigdata_company_tearsheet',{rp_entity_id:S.ids[tk],company_type:'Public',sections:['dividends']});
       S.divs[tk]={at:Date.now(),list:mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n')).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({d:x.date,amt:+String(x.amount).replace(/[^0-9.]/g,'')||0})).slice(0,12)}}catch(e){if(FATAL.includes(e.code)){fatal=e;break}}}
   // earnings dates once a day, for the IV-crush warnings and the earnings bump in estimated vol
-  if(!fatal&&S.earnAt!==today())try{keepEarn(await getEarn(tks,60));S.earnAt=today()}catch(e){}
+  await earnP;
   splitFix();
   if(fatal)$('#pxNote').textContent=mcpMsg(fatal);
   else $('#pxNote').textContent=`Refreshed from ${SRCN[lastSrc]||'your data source'} at `+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';

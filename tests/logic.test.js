@@ -122,7 +122,14 @@ setTimeout(async()=>{const calls=[];let localUp=false;
   const nw=await loadNews('KO','2026-12-10'),er=await getEarn(['KO']);
   if(nw[0].h!=='Coke rises'||nw[0].url!=='https://example.com/a'||er[0]['release date']!=='2027-02-10'||er[0].ticker!=='KO')throw new Error('local news/earnings');
   S.dsrc='bigdata';srcDown={};let e2=null;try{await getHist(['KO'],'2026-12-01')}catch(e){e2=e}if(e2?.src!=='bigdata')throw new Error('bigdata only');S.dsrc='auto';
-  console.log('sources ok: local prices, news, earnings; choice respected')},50);
+  console.log('sources ok: local prices, news, earnings; choice respected');
+  // bot runs: every call to the computer's server starts at the click, before anything is awaited
+  const seen=[];mcp={callTool:async(sv,tool,a)=>{seen.push(tool);if(tool==='prices')return {payload:{tickers:Object.fromEntries(a.tickers.map(tk=>[tk,{currency:'USD',us:true,rows:Array.from({length:8},(_,i)=>({d:dAdd(today(),i-7),o:10,h:11,l:9,c:10+i}))}]))}};
+    if(tool==='news')return a.tickers?{payload:{byTicker:{NVDA:[{title:'Nvidia up',url:'https://x.com/n',source:'W',published:today()+' 10:00'}]}}}:{payload:{items:[]}};if(tool==='earnings')return {payload:{earnings:[{ticker:'NVDA',date:addDays(9)}]}}}};
+  srcDown={};const pf=botPrefetch();const started=[...seen];await pf;
+  if(['prices','news','earnings'].some(x=>!started.includes(x))||S.px.NVDA?.c!==17||newsCache['NVDA|'+today()]?.[0]?.h!=='Nvidia up'||S.earn.NVDA!==addDays(9))throw new Error('prefetch '+started+' '+JSON.stringify(S.px.NVDA));
+  mcp={callTool:async()=>{throw {code:'tool_error',message:'This tool only runs right after you act in this Artifact — click into the Artifact'}}};srcDown={};let ge=null;try{await getHist(['ZZZ'],addDays(-5))}catch(e){ge=e}
+  if(!gestureErr(ge)||!srcDown.local)throw new Error('gesture');console.log('bot prefetch ok: calls started at click',started.join(','))},50);
 // a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
 S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
   bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);

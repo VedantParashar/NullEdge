@@ -182,6 +182,9 @@ Rules they follow:
     or credits. Works while NullEdge is open in the Claude desktop app.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
+  - Claude lets a page use a server on your computer only right after a
+    tap, so a bot run fetches its whole universe (about 60 stocks:
+    prices, headlines, earnings dates) at the moment you tap Run.
   - Automatic (default) tries your computer first and falls back to
     Bigdata.com when the server isn't reachable. A source that is out of
     credits is skipped with a plain message saying so.

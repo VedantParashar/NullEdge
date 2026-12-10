@@ -51,7 +51,7 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 
 **Good to know:**
 
-- It only works while NullEdge is open in the Claude desktop app on that computer. Prices it fetches are saved, so your phone shows them after they sync.
+- It only works while NullEdge is open in the Claude desktop app on that computer, and Claude lets the page use it only right after you tap something. So NullEdge fetches everything a bot run needs (prices for about 60 stocks, their headlines and earnings dates) in one go the moment you tap **Run the Claude investors**. Prices it fetches are saved, so your phone shows them after they sync.
 - The sources are public pages meant for personal use, not official APIs. Keep it personal and non-commercial, and expect a source to break now and then.
 - The economic calendar (CPI, Fed and so on) is only available through Bigdata.com.
 - To check the server on its own: `node local-server/nulledge-data.mjs` should print `nulledge-data 1.0.0 ready` (stop it with Ctrl+C).
