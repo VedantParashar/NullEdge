@@ -849,14 +849,14 @@ $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),o
   // every decision, including holds and passes, goes in the bot journal (last 60 kept)
   const jr=(src,act,tk,why,x={})=>{(S.runs??=[]).push({run,at:Date.now(),src,act,tk:tk||'',why:clip(String(why||''),220),...x});if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)};
   const pre=botPrefetch();
-  try{step('Loading market data…');await pre;step('Reading today’s market news…');let mkt=[];try{mkt=await loadNews('MARKET',today())}catch(e){if(FATAL.includes(e.code))throw e}
+  try{step('Loading market data…');const pr=await pre;const bad=(pr||[]).find(x=>x.status==='rejected');if(bad)log.push('your computer’s data server: '+why(bad.reason));step('Reading today’s market news…');let mkt=[];try{mkt=await loadNews('MARKET',today())}catch(e){if(FATAL.includes(e.code))throw e}
     let macro=[];try{macro=(await econ(today(),addDays(30),['HIGH'])).filter(x=>x._sec.startsWith('upcoming')).map(x=>`${x.date} ${x.indicator}`)}catch(e){}
     const headlines=mkt.slice(0,10).map((x,i)=>`[M${i+1}] ${x.h} | ${x.text.slice(0,220)}`).join('\n')||'none found';
     // research packet for any set of tickers: trend, vol, headlines, earnings (cached across models)
     const research=async(tks,refs)=>{
       const nyT=nyParts(Date.now()).d,need=tks.filter(tk=>!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
       if(need.length)try{const h=await getHist(need.slice(0,10),addDays(-90));
-        for(const tk of need){const x=h[tk];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code)&&!creditErr(e)&&!gestureErr(e))throw e;if(!gestureErr(e))log.push('price data failed for '+need.join(', ')+' ('+(creditErr(e)?SRCN[e.src]+' is out of credits':(e.message||e.code)).slice(0,80)+')')}
+        for(const tk of need){const x=h[tk];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code)&&!creditErr(e)&&!gestureErr(e))throw e;if(e.code==='no_source'){if(!log.includes(e.message))log.push(e.message)}else if(!gestureErr(e))log.push('price data failed for '+need.join(', ')+' ('+(creditErr(e)?SRCN[e.src]+' is out of credits':(e.message||e.code)).slice(0,80)+')')}
       if(tks.some(tk=>!S.earn?.[tk]))try{keepEarn(await getEarn(tks,90))}catch(e){}
       const out=[];for(const tk of tks){if(S.bad[tk]||!(S.hist[tk]?.length>5))continue;let n=[];try{n=(await loadNews(tk,today())).slice(0,4)}catch(e){if(FATAL.includes(e.code))throw e}
         const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=S.earn?.[tk];
@@ -994,7 +994,9 @@ const srcOrder=()=>({local:['local'],bigdata:['bigdata']})[S.dsrc]||['local','bi
 // try each source in order; one that is missing, declined or out of credits is skipped for the rest of this action
 async function viaSrc(fns,only){let last=null;for(const p of only?[only]:srcOrder()){if(!fns[p]||srcDown[p])continue;
   try{const v=await fns[p]();lastSrc=p;return v}catch(e){last={...e,code:e?.code,message:e?.message,src:p};if(FATAL.includes(e?.code)||creditErr(e)||gestureErr(e))srcDown[p]=last}}
-  throw last||{message:'No market data source is available.'}}
+  // every source was skipped: say why each one is out
+  throw last||{message:'No market data source is available: '+(only?[only]:srcOrder()).map(p=>`${SRCN[p]}: ${srcDown[p]?why(srcDown[p]):'not used'}`).join('; ')+'.',code:'no_source',src:(only?[only]:srcOrder())[0]}}
+const why=e=>gestureErr(e)?'needed a fresh tap':creditErr(e)?'out of credits':({server_not_connected:'not running here',approval_required:'not approved',cancelled:'not approved',not_in_manifest:'not allowed for this page',needs_reauth:'needs reconnecting',not_granted:'not allowed'})[e?.code]||String(e?.message||e?.code||'failed').slice(0,60);
 const txtOf=r=>typeof r?.payload==='string'?r.payload:(r?.content||[]).map(c=>c.text||'').join('\n');
 const pj=r=>{let p=r?.payload??r?.structuredContent;if(typeof p==='string')try{p=JSON.parse(p)}catch(e){}return p&&typeof p==='object'&&!Array.isArray(p.content)?p:JSON.parse(txtOf(r))};
 // daily candles since `from` (YYYY-MM-DD) → {TICKER: rows}; rows.ccy flags anything not priced in USD on a US exchange
@@ -1018,7 +1020,7 @@ async function botPrefetch(){if(!srcOrder().includes('local'))return;const nyT=n
   const all=[...new Set([...S.trades.filter(t=>t.src.startsWith('c:')&&!t.closed&&!t.void).map(t=>t.ticker),'SPY','QQQ','IWM',...UNIVERSE])].filter(tk=>!S.bad[tk]);
   const stale=all.filter(tk=>!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
   const nm=v=>({h:String(v.title||'(no headline)'),t:String(v.published||''),src:String(v.source||''),url:safeUrl(v.url),text:String(v.summary||'').slice(0,700)});
-  await Promise.allSettled([
+  return Promise.allSettled([
     stale.length&&getHist(stale,addDays(-90),null,'local').then(h=>{for(const tk of stale){const x=h[tk];if(x?.length>5&&!foreign(tk,x)){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}),
     viaSrc({local:async()=>{const p=pj(await mcp.callTool(LX,'news',{tickers:all,names:Object.fromEntries(all.map(tk=>[tk,S.names[tk]||''])),date:today(),limit:4}));for(const [tk,l] of Object.entries(p?.byTicker||{}))newsCache[tk+'|'+today()]=(l||[]).map(nm)}},'local'),
     loadNews('MARKET',today()),

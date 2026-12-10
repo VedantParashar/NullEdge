@@ -5,7 +5,7 @@
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -172,6 +172,8 @@ const TOOLS = [
   { name: 'earnings', description: 'Upcoming earnings dates for the given tickers over the next N days (default 45; the first call takes a few seconds, later calls are cached). Returns {earnings:[{ticker,date,time}]}.',
     inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' } }, days: { type: 'number' } }, required: ['tickers'] }, run: earnings },
 ];
+// every tool only reads public web pages, so tell Claude: the desktop app then runs them without asking each time
+const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const send = msg => process.stdout.write(JSON.stringify(msg) + '\n');
 async function handle(msg) {
   const { id, method, params } = msg;
@@ -179,7 +181,7 @@ async function handle(msg) {
   try {
     if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'nulledge-data', version: VERSION } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
-    if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(({ run, ...t }) => t) } });
+    if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(({ run, ...t }) => ({ ...t, annotations: ANNOTATIONS })) } });
     if (method === 'tools/call') {
       const tool = TOOLS.find(t => t.name === params?.name);
       if (!tool) return send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'unknown tool ' + params?.name } });
