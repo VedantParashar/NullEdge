@@ -182,7 +182,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <h2>Prices</h2>
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh from Bigdata.com</button></div>
   <div class="watch" id="watch"></div>
-  <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your Bigdata.com connector.</p>
+  <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your Bigdata.com connector. × removes a ticker and its prices; tickers in open trades stay.</p>
   <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
 </div></div></section>
 
@@ -526,9 +526,10 @@ function render(){
   if(S.welcomed)$('#welcome').hidden=true;
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
+  const held=new Set(S.trades.filter(t=>!t.closed&&!t.void).map(t=>t.ticker));
   $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
-    return `<div class="tk"><div class="row" style="justify-content:space-between"><b>${esc(tk)}</b><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span></div>
-    <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}</span>
+    return `<div class="tk"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(tk)}</b><span style="display:flex;align-items:center;gap:6px"><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span>${held.has(tk)?'':`<button class="ghost" data-unwatch="${esc(tk)}" aria-label="Remove ${esc(tk)}" style="min-height:36px;min-width:36px;padding:0">×</button>`}</span></div>
+    <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}${held.has(tk)?' · in an open trade':''}</span>
     <label style="margin-top:4px" for="vn_${esc(tk)}">Vol now % (blank = each trade's entry vol)</label><input id="vn_${esc(tk)}" type="number" min="1" step="1" inputmode="decimal" data-voln="${esc(tk)}" value="${S.volNow[tk]?Math.round(S.volNow[tk]*100):''}">${pxStat[tk]?`<div class="warn">${esc(pxStat[tk])}</div>`:''}</div>`}).join('')||'<p class="note">No tickers yet. Saving a trade adds its ticker here.</p>';
   renderHistory();renderConf();renderReview();renderJournal();drawEq();
   $('#strats').innerHTML=Object.entries(BUILT).map(([k,[n,d]])=>`<div class="strat"><div><b>${n}</b><div class="note">${d}</div></div><button class="ghost" data-s="${k}" aria-pressed="${S.show.includes(k)}">${S.show.includes(k)?'On board':'Show'}</button></div>`).join('')+
@@ -998,6 +999,8 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
   else $('#pxNote').textContent='Refreshed at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';
   b.disabled=false;b.textContent='Refresh from Bigdata.com';fillPending();autoClose();runRules();render();save()};
 const setPx=(tk,v)=>{if(!(v>0))return false;S.px[tk]={...S.px[tk],c:v,d:today(),manual:true};if(!S.watch.includes(tk))S.watch.push(tk);return true};
+// removing a ticker drops its saved prices too; tickers in open trades keep theirs (no × shown)
+$('#watch').addEventListener('click',e=>{const tk=e.target.closest('[data-unwatch]')?.dataset.unwatch;if(!tk)return;S.watch=S.watch.filter(x=>x!==tk);delete S.px[tk];delete S.hist[tk];delete S.volNow[tk];delete pxStat[tk];render();save()});
 $('#watch').addEventListener('change',e=>{const vn=e.target.dataset.voln;if(vn){const v=+e.target.value;if(v>0)S.volNow[vn]=Math.min(3,Math.max(.05,v/100));else delete S.volNow[vn];render();save();return}
   const tk=e.target.dataset.px;if(tk&&setPx(tk,+e.target.value)){autoClose();render();save()}});
 $('#bulkB').onclick=()=>{let n=0;for(const m of $('#bulk').value.toUpperCase().matchAll(/([A-Z][A-Z.\-]{0,7})\s*[:=]?\s*\$?(\d+(?:[.,]\d+)?)/g))n+=setPx(m[1],+m[2].replace(',','.'));

@@ -165,6 +165,9 @@ Rules they follow:
   connection for real with one tap, and confirms Claude features work.
 - Runs as one HTML page inside Claude, on desktop and iPhone; no install,
   no server, no account beyond Claude.
+- Prices list under More: add tickers, type or paste prices, refresh from
+  Bigdata.com, and remove a ticker (and its saved prices) with x. Tickers
+  in open trades can't be removed, since those trades need their prices.
 - Data is saved privately per user and syncs across devices.
 - JSON export and import (versioned and checked), CSV export.
 - "How the numbers work" under More explains the pricing, the S&P twin,
