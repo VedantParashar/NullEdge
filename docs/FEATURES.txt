@@ -161,18 +161,31 @@ Rules they follow:
 
 6. DATA AND PLATFORM
 --------------------
-- First-visit welcome card: explains the Bigdata.com connector, checks the
+- First-visit welcome card: explains the two market data options (the free
+  data server on your computer, or the Bigdata.com connector), checks the
   connection for real with one tap, and confirms Claude features work.
-- Runs as one HTML page inside Claude, on desktop and iPhone; no install,
-  no server, no account beyond Claude.
+- Runs as one HTML page inside Claude, on desktop and iPhone; nothing to install
+  unless you want the free data server, no account beyond Claude.
 - Prices list under More: add tickers, type or paste prices, refresh from
-  Bigdata.com, and remove a ticker (and its saved prices) with x. Tickers
+  your data source, and remove a ticker (and its saved prices) with x. Tickers
   in open trades can't be removed, since those trades need their prices.
 - Data is saved privately per user and syncs across devices.
 - JSON export and import (versioned and checked), CSV export.
 - "How the numbers work" under More explains the pricing, the S&P twin,
   the luck range and the limits in plain words.
-- Market data from the Bigdata.com connector.
+- Market data from two sources, chosen under More -> Prices:
+  - Your computer (free): local-server/nulledge-data.mjs, a single-file,
+    zero-dependency server the Claude desktop app runs. Daily prices,
+    dividends and splits from Yahoo Finance, headlines from Google News and
+    Yahoo Finance, earnings dates from Nasdaq's calendar. No account, key
+    or credits. Works while NullEdge is open in the Claude desktop app.
+  - Bigdata.com connector: works everywhere including the phone; free
+    credits to start, then paid. The only source of the economic calendar.
+  - Automatic (default) tries your computer first and falls back to
+    Bigdata.com when the server isn't reachable. A source that is out of
+    credits is skipped with a plain message saying so.
+- Refresh fetches only the days not saved yet (with a 3-day overlap), so
+  each refresh costs far less data than before.
 - Daily push reminder on weekdays at 18:03 Berlin time to refresh and run
   the bots.
 

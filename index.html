@@ -100,11 +100,11 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 <section class="band" data-view="board"><div class="wrap">
   <h1 class="brand">NullEdge</h1>
   <p class="hook">Do you actually have an edge? You vs four Claude bots vs the S&amp;P 500, on the same money.</p>
-  <details class="card setupbar" id="welcome" hidden><summary id="wSum">Set up live prices: connect Bigdata.com (one minute)</summary>
+  <details class="card setupbar" id="welcome" hidden><summary id="wSum">Set up live prices (free on your computer, or Bigdata.com)</summary>
     <p class="note" style="margin:8px 0 4px">Logging trades works now. Live prices, charts, news and the bots need two things:</p>
-    <div class="setup"><div><b>1. Bigdata.com connector</b><p class="note">Live prices, the chart, news and the Claude bots' research all come from it. In claude.ai go to <b>Settings → Connectors</b>, add <b>Bigdata.com</b>, then come back and check.</p><p class="note" id="wBig" aria-live="polite"></p></div><button class="ghost" id="wCheck">Check connection</button></div>
+    <div class="setup"><div><b>1. Market data</b><p class="note">Live prices, the chart, news and the Claude bots' research need one of these. <b>Free:</b> run the NullEdge data server on your computer and use this page in the Claude desktop app (<a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">10-minute setup</a>). <b>Or:</b> add the <b>Bigdata.com</b> connector in claude.ai Settings → Connectors (free credits to start, then paid). Then check.</p><p class="note" id="wBig" aria-live="polite"></p></div><button class="ghost" id="wCheck">Check connection</button></div>
     <div class="setup"><div><b>2. Claude</b><p class="note" id="wClaude">Checking…</p></div></div>
-    <p class="note">Without Bigdata.com you can still log trades and type prices in by hand.</p>
+    <p class="note">Without either you can still log trades and type prices in by hand.</p>
     <div class="row"><button id="wDone">Got it, hide this</button></div>
   </details>
   <div class="card hero">
@@ -180,9 +180,11 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 
 <section class="band" data-view="more"><div class="wrap"><div class="card">
   <h2>Prices</h2>
-  <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh from Bigdata.com</button></div>
+  <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh prices</button></div>
+  <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Automatic (computer first)</option><option value="local">Your computer only (free)</option><option value="bigdata">Bigdata.com only</option></select></div>
+  <p class="note" style="margin-top:4px">"Your computer" is the free NullEdge data server, which runs in the Claude desktop app. <a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">How to set it up</a>.</p>
   <div class="watch" id="watch"></div>
-  <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your Bigdata.com connector. × removes a ticker and its prices; tickers in open trades stay.</p>
+  <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your data source. × removes a ticker and its prices; tickers in open trades stay.</p>
   <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
 </div></div></section>
 
@@ -190,7 +192,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <h2>News and why it moved</h2>
   <div class="row"><select id="nTk" style="max-width:200px" aria-label="Ticker or market"></select><input id="nD" type="date" style="max-width:180px" aria-label="Day">
     <button id="nWhy">Why did it move?</button><button class="ghost" id="nLoad">Headlines</button><button class="ghost" id="nCal">Before you trade</button></div>
-  <p class="note" id="nNote">Pick a ticker (or the whole market) and a day. Headlines and calendars come from your Bigdata.com connector; Claude explains the move from those headlines only.</p>
+  <p class="note" id="nNote">Pick a ticker (or the whole market) and a day. Headlines and earnings come from your data source (your computer or Bigdata.com; the economic calendar needs Bigdata.com). Claude explains the move from those headlines only.</p>
   <div id="nWhyOut"></div><div id="nCalOut"></div><div id="nList"></div>
 </div></div></section>
 
@@ -436,7 +438,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
 })();
 let sample=null,mcp=null;
 use('sample').then(s=>{sample=s;if(s&&loaded)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(!s){for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=true;$('#nlNote').textContent='Claude features need this page opened in Claude. You can still fill trades in by hand.'}});
-use('mcp').then(m=>{mcp=m;if(m&&loaded)$('#refresh').disabled=false;if(!m){$('#refresh').disabled=true;$('#pxNote').textContent='Live prices need this page opened in Claude with Bigdata.com connected. Type or paste prices meanwhile.'}});
+use('mcp').then(m=>{mcp=m;if(m&&loaded)$('#refresh').disabled=false;if(!m){$('#refresh').disabled=true;$('#pxNote').textContent='Live prices need this page opened in Claude, with the NullEdge data server on your computer or Bigdata.com. Type or paste prices meanwhile.'}});
 use('downloads').then(d=>{dl=d;if(!d)$('#dlJ').hidden=$('#dlC').hidden=true;$('#shareB').hidden=!d});
 
 /* ---------- comparison strategies ---------- */
@@ -527,6 +529,7 @@ function render(){
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
   const held=new Set(S.trades.filter(t=>!t.closed&&!t.void).map(t=>t.ticker));
+  $('#dsrc').value=S.dsrc||'auto';
   $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
     return `<div class="tk"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(tk)}</b><span style="display:flex;align-items:center;gap:6px"><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span>${held.has(tk)?'':`<button class="ghost" data-unwatch="${esc(tk)}" aria-label="Remove ${esc(tk)}" style="min-height:36px;min-width:36px;padding:0">×</button>`}</span></div>
     <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}${held.has(tk)?' · in an open trade':''}</span>
@@ -684,9 +687,9 @@ function chMake(){if(CH||typeof LightweightCharts==='undefined')return;const c=c
 // daily candles: 3M from saved history if it has highs/lows, longer ranges fetched in 90-day pieces and kept in memory only
 async function chLoad(tk,months){const key=tk+'|'+months;if(chData[key]&&Date.now()-chData[key].at<5*6e4)return chData[key].rows;
   const h=S.hist[tk];if(months===3&&h?.length>20&&h.every(r=>r.h!=null)&&S.px[tk]?.at&&Date.now()-S.px[tk].at<5*6e4)return h;
-  if(!mcp)throw {message:'market data is not connected'};const id=await lookupId(tk);if(!id)throw {message:'no listed US stock found for '+tk};
-  const rows=new Map();for(let back=months*30;back>0;back-=90){const from=new Date(),to=new Date();from.setDate(from.getDate()-back);to.setDate(to.getDate()-Math.max(0,back-90));
-    const r=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:[id],start_date:fmtD(from),end_date:fmtD(to)}))[id]||[];if(foreign(tk,r))throw {message:badMsg(tk)};for(const x of r)rows.set(x.d,x)}
+  if(!mcp)throw {message:'market data is not connected'};srcDown={};
+  const r=(await getHist([tk],addDays(-months*30)))[tk]||[];if(foreign(tk,r))throw {message:badMsg(tk)};if(!r.length)throw {message:'no US price data found for '+tk};
+  const rows=new Map();for(const x of r)rows.set(x.d,x);
   const out=[...rows.values()].sort((a,b)=>a.d<b.d?-1:1);chData[key]={at:Date.now(),rows:out};
   if(out.length){S.px[tk]={c:out.at(-1).c,prev:out.at(-2)?.c,d:out.at(-1).d,at:Date.now()}}return out}
 const sma=(rows,n)=>rows.map((r,i)=>i<n-1?null:{time:r.d,value:rows.slice(i-n+1,i+1).reduce((a,x)=>a+x.c,0)/n}).filter(Boolean);
@@ -721,7 +724,7 @@ async function chRefresh(net=true){if(!chTk)return;const note=$('#chNote');
   catch(e){$('#lwc').classList.remove('skel');const h=S.hist[chTk];if(h?.length){chDraw(h);note.textContent=`Live prices unavailable (${e.message||e.code}), showing saved daily prices to ${h.at(-1).d}.`}else note.textContent='Could not load '+chTk+': '+(e.message||e.code)}}
 // "live": while this tab is open in market hours, refetch the last few days each minute so today's candle moves
 function chLive(){clearInterval(chTimer);chTimer=setInterval(async()=>{if(document.hidden||$('[data-view=chart]').hidden||!marketOpen()||!chTk)return;
-  try{const id=await lookupId(chTk),r=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:[id],start_date:addDays(-5)}))[id]||[];if(foreign(chTk,r))return;const key=chTk+'|'+chRange,rows=chData[key]?.rows||S.hist[chTk];
+  try{const r=(await getHist([chTk],addDays(-5)))[chTk]||[];if(foreign(chTk,r))return;const key=chTk+'|'+chRange,rows=chData[key]?.rows||S.hist[chTk];
     if(!rows||!r.length)return;for(const x of r){const i=rows.findIndex(y=>y.d===x.d);i<0?rows.push(x):rows[i]=x}rows.sort((a,b)=>a.d<b.d?-1:1);S.px[chTk]={c:r.at(-1).c,prev:r.at(-2)?.c,d:r.at(-1).d,at:Date.now()};chKeep=true;chRefresh(false)}catch(e){}},6e4)}
 function chartShow(){const held=[...new Set(S.trades.filter(t=>!t.closed&&!t.void&&t.src!=='spy').map(t=>t.ticker))];$('#chList').innerHTML=[...new Set([...held,...S.watch])].map(t=>`<option value="${esc(t)}">`).join('');
   if(!chTk){chTk=S.chTk||held[0]||S.watch[0]||'SPY';$('#chTk').value=chTk}chTools();chKeep=false;chRefresh();chLive()}
@@ -839,21 +842,21 @@ const MAXPOS=6;
 function botCash(src){let c=S.cfg.botBank;for(const t of S.trades)if(t.src===src&&!t.void)c+=t.closed?(pl(t)?.net||0):-t.stake;return c}
 const cashLine=src=>`Cash free now: €${Math.max(0,botCash(src)).toFixed(0)} of your €${S.cfg.botBank} bankroll (a new position needs €${Math.min(S.cfg.botMin,S.cfg.botMax)} or more; selling frees its stake plus or minus its result).`;
 $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),old=btn.textContent,models=S.models.filter(m=>MODELS[m]);
-  if(!mcp||!sample){note.textContent='The Claude investors need this page opened in Claude with Bigdata.com connected.';return}
+  if(!mcp||!sample){note.textContent='The Claude investors need this page opened in Claude, with market data from your computer or Bigdata.com.';return}
   if(!models.length){note.textContent='Pick at least one model (Opus, Sonnet, Haiku).';return}
   if(!marketOpen()){const d=nextSession(Date.now()),t=new Date(nyOpenAt(d));note.textContent=`The US market is closed, so the Claude investors can't trade now. They trade only during regular hours, Mon–Fri 15:30–22:00 your time. Next open: ${t.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}.`;return}
-  btn.disabled=true;const step=t=>{btn.textContent=t;note.textContent=t},log=[],run=Date.now();
+  btn.disabled=true;srcDown={};const step=t=>{btn.textContent=t;note.textContent=t},log=[],run=Date.now();
   // every decision, including holds and passes, goes in the bot journal (last 60 kept)
   const jr=(src,act,tk,why,x={})=>{(S.runs??=[]).push({run,at:Date.now(),src,act,tk:tk||'',why:clip(String(why||''),220),...x});if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)};
   try{step('Reading today’s market news…');let mkt=[];try{mkt=await loadNews('MARKET',today())}catch(e){if(FATAL.includes(e.code))throw e}
     let macro=[];try{macro=(await econ(today(),addDays(30),['HIGH'])).filter(x=>x._sec.startsWith('upcoming')).map(x=>`${x.date} ${x.indicator}`)}catch(e){}
     const headlines=mkt.slice(0,10).map((x,i)=>`[M${i+1}] ${x.h} | ${x.text.slice(0,220)}`).join('\n')||'none found';
     // research packet for any set of tickers: trend, vol, headlines, earnings (cached across models)
-    const research=async(tks,refs)=>{const ids={};for(const tk of tks)try{const id=await lookupId(tk);if(id)ids[tk]=id}catch(e){if(FATAL.includes(e.code))throw e}
-      const nyT=nyParts(Date.now()).d,need=tks.filter(tk=>ids[tk]&&!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
-      if(need.length)try{const from=new Date();from.setDate(from.getDate()-90);const h=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:need.slice(0,10).map(tk=>ids[tk]),start_date:fmtD(from)}));
-        for(const tk of need){const x=h[ids[tk]];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code))throw e;log.push('price data failed for '+need.join(', ')+' ('+(e.message||e.code).slice(0,80)+')')}
-      let earn=[];const eid=tks.map(tk=>ids[tk]).filter(Boolean);if(eid.length)try{earn=mdRows((r=>typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n'))(await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:eid,categories:['earnings-call'],start_date:today(),end_date:addDays(90)}}))).filter(x=>x.ticker);keepEarn(earn)}catch(e){}
+    const research=async(tks,refs)=>{
+      const nyT=nyParts(Date.now()).d,need=tks.filter(tk=>!(S.hist[tk]?.length>40&&S.px[tk]?.d===nyT&&!S.px[tk]?.manual&&Date.now()-(S.px[tk].at||0)<15*60e3));
+      if(need.length)try{const h=await getHist(need.slice(0,10),addDays(-90));
+        for(const tk of need){const x=h[tk];if(foreign(tk,x)){log.push(badMsg(tk));continue}if(x?.length>5){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}catch(e){if(FATAL.includes(e.code)&&!creditErr(e))throw e;log.push('price data failed for '+need.join(', ')+' ('+(creditErr(e)?SRCN[e.src]+' is out of credits':(e.message||e.code)).slice(0,80)+')')}
+      let earn=[];try{earn=await getEarn(tks,90);keepEarn(earn)}catch(e){}
       const out=[];for(const tk of tks){if(S.bad[tk]||!(S.hist[tk]?.length>5))continue;let n=[];try{n=(await loadNews(tk,today())).slice(0,4)}catch(e){if(FATAL.includes(e.code))throw e}
         const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=earn.find(x=>x.ticker===tk);
         out.push(`${tk} (${S.names[tk]||''}, ${S.sectors[tk]||'?'}): last ${c[L-1]}, 1d ${r(1)}, 1w ${r(5)}, 1m ${r(21)}, 3m ${r(Math.min(63,L-1))}, 3m range ${Math.min(...c)}-${Math.max(...c)}, realised vol ${((rv(tk)??neutralVol(tk))*100).toFixed(0)}%${e?`, next earnings ${e['release date']}`:''}
@@ -926,7 +929,7 @@ Read carefully:
 - Expiry like "11 December 2026 (7 days)" → "2026-12-11".
 - warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:[img]});
   if(!j)return;const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
-  // position screens hide the stock price: take the close on the open date from Bigdata.com, else the latest price
+  // position screens hide the stock price: take the close on the open date from the data source, else the latest price
   if(!S0&&tk){if(mcp&&!S.hist[tk]?.some(h=>h.d===od)){if(!S.watch.includes(tk))S.watch.push(tk);$('#nlNote').textContent='Fetching '+tk+' prices for the entry price…';await $('#refresh').onclick()}
     const h=(S.hist[tk]||[]).find(x=>x.d===od);if(h){S0=h.c;extra.push(`Stock price ${S0} = ${tk} close on ${od} (not on screen).`)}
     else if(px(tk)){S0=px(tk);extra.push(`Stock price at entry not on screen; using latest ${S0}. Correct it if you know the entry price.`)}
@@ -954,13 +957,16 @@ $('#ruleDraft').addEventListener('click',e=>{if(e.target.id==='ruleSave'){S.rule
 function welcome(){$('#welcome').hidden=!!S.welcomed;if(S.welcomed)return;
   use('sample').then(s=>{$('#wClaude').textContent=s?'✓ Ready: trade parsing, screenshots and the bots work.':'Open this page in Claude while signed in to use trade parsing, screenshots and the bots.'})}
 $('#wCheck').onclick=async()=>{const b=$('#wCheck'),out=$('#wBig');b.disabled=true;out.textContent='Checking…';
-  try{if(!mcp)throw {code:'server_not_connected'};const id=await lookupId('SPY');out.textContent=id?'✓ Connected. Prices, charts and news are ready.':'Connected, but the test lookup returned nothing. Try Refresh in More.';if(id)$('#wSum').textContent='✓ Live prices connected. Tap "Got it" to hide this.'}
+  try{if(!mcp)throw {code:'server_not_connected'};srcDown={};const ok=(await getHist(['SPY'],addDays(-7))).SPY?.length;out.textContent=ok?`✓ Connected to ${SRCN[lastSrc]}. Prices, charts and news are ready.`:'Connected, but the test returned no prices. Try Refresh in More.';if(ok)$('#wSum').textContent='✓ Live prices connected. Tap "Got it" to hide this.'}
   catch(e){out.textContent='✗ '+mcpMsg(e)}finally{b.disabled=false}};
 $('#wDone').onclick=()=>{S.welcomed=1;$('#welcome').hidden=true;save()};
-/* ---------- prices: Bigdata.com, typed, or pasted ---------- */
-function mcpMsg(e){return ({server_not_connected:'Bigdata.com isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect Bigdata.com in claude.ai Settings → Connectors, or type/paste prices.',
-  not_in_manifest:'Bigdata.com isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:'Bigdata.com needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks Bigdata.com here. Type or paste prices.',
-  selection_required:'Choose which Bigdata.com connector to use when Claude asks.',server_unavailable:'Bigdata.com isn’t answering right now. Try again shortly.'})[e.code]||(e.code==='tool_error'?'Bigdata.com refused a request: '+String(e.message||'').slice(0,160):'Bigdata.com request failed ('+(e.code||e.message)+').')}
+/* ---------- prices: from a data source, typed, or pasted ---------- */
+function mcpMsg(e){const n=SRCN[e.src]||'Bigdata.com';
+  if(e.src==='local'&&['server_not_connected','not_in_manifest'].includes(e.code))return 'The NullEdge data server on your computer isn’t reachable. It works only in the Claude desktop app with the server set up (see the README), or switch the data source to Bigdata.com. You can also type or paste prices.';
+  if(creditErr(e))return n+' is out of credits. Set up the free NullEdge data server on your computer (see the README), top up at bigdata.com, or type or paste prices.';
+  return ({server_not_connected:n+' isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect '+n+' in claude.ai Settings → Connectors, or type/paste prices.',
+  not_in_manifest:n+' isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:n+' needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks '+n+' here. Type or paste prices.',
+  selection_required:'Choose which '+n+' connector to use when Claude asks.',server_unavailable:n+' isn’t answering right now. Try again shortly.'})[e.code]||(e.code==='tool_error'?n+' refused a request: '+String(e.message||'').slice(0,160):n+' request failed ('+(e.code||e.message)+').')}
 // Bigdata.com prices a company on its home exchange: TSM comes back in TWD, SHOP in CAD. NullEdge only values USD prices.
 function voidForeign(tk){for(const t of S.trades)if(t.ticker===tk&&!t.closed&&!t.void&&t.src.startsWith('c:'))for(const x of S.trades)if(x.id===t.id||x.parent===t.id){x.void=true;x.voidWhy=badMsg(tk)+' This bot trade was cancelled.'}}
 // shorten at a sentence or word boundary, never mid-word
@@ -975,29 +981,57 @@ async function lookupId(tk){if(S.ids[tk])return S.ids[tk];const r=await mcp.call
   const hit=arr.find(x=>(x.listing_values||[]).some(l=>/^(XNAS|XNYS|ARCX|BATS|XASE):/.test(l)&&l.split(':')[1]===want));
   if(hit){S.ids[tk]=hit.id;S.names[tk]=String(hit.name||'');S.sectors[tk]=String(hit.sector||'')}return hit?.id||null}
 const FATAL=['server_not_connected','needs_reauth','not_in_manifest','blocked_by_policy','approval_required','selection_required','not_granted','capability_disabled','capability_removed'];
+/* ---------- market data sources: the free NullEdge data server on your computer first, then Bigdata.com ---------- */
+const dAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const LX='host:nulledge-data',SRCN={local:'your computer',bigdata:'Bigdata.com'};
+let srcDown={},lastSrc='';
+const creditErr=e=>/credit|quota|insufficient|payment/i.test(String(e?.message||''));
+const srcOrder=()=>({local:['local'],bigdata:['bigdata']})[S.dsrc]||['local','bigdata'];
+// try each source in order; one that is missing, declined or out of credits is skipped for the rest of this action
+async function viaSrc(fns){let last=null;for(const p of srcOrder()){if(!fns[p]||srcDown[p])continue;
+  try{const v=await fns[p]();lastSrc=p;return v}catch(e){last={...e,code:e?.code,message:e?.message,src:p};if(FATAL.includes(e?.code)||creditErr(e))srcDown[p]=last}}
+  throw last||{message:'No market data source is available.'}}
+const txtOf=r=>typeof r?.payload==='string'?r.payload:(r?.content||[]).map(c=>c.text||'').join('\n');
+const pj=r=>{let p=r?.payload??r?.structuredContent;if(typeof p==='string')try{p=JSON.parse(p)}catch(e){}return p&&typeof p==='object'&&!Array.isArray(p.content)?p:JSON.parse(txtOf(r))};
+// daily candles since `from` (YYYY-MM-DD) → {TICKER: rows}; rows.ccy flags anything not priced in USD on a US exchange
+async function getHist(tks,from,to){tks=[...new Set(tks)];if(!tks.length)return {};return viaSrc({
+  local:async()=>{const out={},p=pj(await mcp.callTool(LX,'prices',{tickers:tks,from,...(to?{to}:{})}));
+    for(const [tk,v] of Object.entries(p?.tickers||{})){if(!v||v.error||!Array.isArray(v.rows))continue;const rows=v.rows.filter(x=>x.d&&x.c>0);rows.ccy=v.us===false?(v.currency==='USD'?'USD off a US exchange':v.currency||'?'):v.currency||'USD';out[tk]=rows;
+      if(v.name)S.names[tk]=String(v.name);const m=new Map((S.divs[tk]?.list||[]).map(x=>[x.d,x]));for(const x of v.dividends||[])if(x.d&&x.amt>0)m.set(x.d,{d:x.d,amt:+x.amt});S.divs[tk]={at:Date.now(),list:[...m.values()].sort((a,b)=>a.d<b.d?-1:1).slice(-12)}}return out},
+  bigdata:async()=>{const ids={};for(const tk of tks){const id=await lookupId(tk);if(id)ids[tk]=id}const ok=Object.keys(ids),out={},end=to||today();
+    // the price tool serves at most ~92 days per call
+    for(let i=0;i<ok.length;i+=10){const b=ok.slice(i,i+10);for(let a=from;a<=end;a=dAdd(a,90)){const z=dAdd(a,89)<end?dAdd(a,89):end;
+      const h=parseHist(await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:b.map(tk=>ids[tk]),start_date:a,end_date:z}));
+      for(const tk of b){const x=h[ids[tk]];if(!x)continue;const prev=out[tk]||[];out[tk]=[...prev,...x];out[tk].ccy=x.ccy||prev.ccy}}}return out}})}
+// upcoming earnings → rows shaped like the calendar table: {ticker,'release date','earnings call time',period}
+async function getEarn(tks,days=60){tks=[...new Set(tks)].filter(Boolean);if(!tks.length)return [];return viaSrc({
+  local:async()=>(pj(await mcp.callTool(LX,'earnings',{tickers:tks,days:Math.min(days,45)}))?.earnings||[]).map(x=>({ticker:String(x.ticker||''),'release date':String(x.date||''),'earnings call time':String(x.time||''),period:''})),
+  bigdata:async()=>{const ids=[];for(const tk of tks){const id=S.ids[tk]||await lookupId(tk);if(id)ids.push(id)}if(!ids.length)return [];
+    const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:ids.slice(0,100),categories:['earnings-call'],start_date:today(),end_date:addDays(days)}});
+    return mdRows(txtOf(r)).filter(x=>x.ticker&&x['release date'])}})}
 $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
-  const b=$('#refresh');b.disabled=true;let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
-  for(const tk of tks){if(fatal||S.ids[tk])continue;pxStat[tk]='looking up…';
-    try{if(await lookupId(tk))pxStat[tk]='';else{pxStat[tk]='ticker not found on Bigdata.com';done++}}
-    catch(e){if(FATAL.includes(e.code))fatal=e;else{pxStat[tk]='lookup failed, kept last price';fails++;done++}}}
-  const ok=tks.filter(tk=>S.ids[tk]),from=new Date();from.setDate(from.getDate()-20);const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0],floor=new Date();floor.setDate(floor.getDate()-90);if(early){const e=new Date(early+'T12:00');e.setDate(e.getDate()-3);if(e<from)from.setTime(Math.max(e,floor))}
-  // one call per 10 tickers (the tool's limit); each batch renders as it lands, a failed batch keeps its last prices
-  for(let i=0;i<ok.length&&!fatal;i+=10){const batch=ok.slice(i,i+10);
-    try{const r=await mcp.callTool(BX,'bigdata_get_stock_prices',{rp_entity_ids:batch.map(tk=>S.ids[tk]),start_date:fmtD(from)});
-      const hist=parseHist(r);
-      for(const tk of batch){const h=hist[S.ids[tk]];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}if(h?.length){S.hist[tk]=h;S.px[tk]={c:h.at(-1).c,prev:h.at(-2)?.c,d:h.at(-1).d,at:Date.now()};pxStat[tk]=''}else pxStat[tk]='no price data returned, kept last price'}}
-    catch(e){if(FATAL.includes(e.code)){fatal=e;break}for(const tk of batch)pxStat[tk]='refresh failed, kept last price';fails+=batch.length}
+  const b=$('#refresh');b.disabled=true;srcDown={};let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
+  // fetch only the days not saved yet (3 days of overlap catch revised closes); new tickers get 90 days, and open expiries keep their history
+  const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0];
+  const fromOf=tk=>{const last=S.hist[tk]?.at(-1)?.d;let f=last?dAdd(last,-3):addDays(-90);if(early&&!S.hist[tk]?.some(x=>x.d<=dAdd(early,-3)))f=[f,dAdd(early,-3)].sort()[0];return [f,addDays(-90)].sort()[1]};
+  for(let i=0;i<tks.length&&!fatal;i+=10){const batch=tks.slice(i,i+10);
+    try{const hist=await getHist(batch,batch.map(fromOf).sort()[0]);
+      for(const tk of batch){const h=hist[tk];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}
+        if(!h?.length){pxStat[tk]='no US price data found, kept last price';continue}
+        // if the overlapping close moved (a split, revised history), replace rather than mix adjusted and unadjusted rows
+        const old=S.hist[tk]||[],o=old.find(x=>x.d===h[0].d),m=new Map((o&&Math.abs(o.c/h[0].c-1)<.005?old:[]).map(x=>[x.d,x]));for(const x of h)m.set(x.d,x);
+        S.hist[tk]=[...m.values()].sort((a,c)=>a.d<c.d?-1:1);S.px[tk]={c:h.at(-1).c,prev:S.hist[tk].at(-2)?.c,d:h.at(-1).d,at:Date.now()};pxStat[tk]=''}}
+    catch(e){if(FATAL.includes(e.code)||creditErr(e)){fatal=e;break}for(const tk of batch)pxStat[tk]='refresh failed, kept last price';fails+=batch.length}
     done+=batch.length;prog();render()}
-  if(!fatal)for(const tk of [...new Set(S.trades.filter(t=>!t.closed&&t.ticker!=='SPY'&&t.legs.some(l=>l.kind==='stock')).map(t=>t.ticker))]){if(!S.ids[tk]||Date.now()-(S.divs[tk]?.at||0)<20*36e5)continue;
+  if(!fatal&&lastSrc==='bigdata'&&!srcDown.bigdata)for(const tk of [...new Set(S.trades.filter(t=>!t.closed&&t.ticker!=='SPY'&&t.legs.some(l=>l.kind==='stock')).map(t=>t.ticker))]){if(!S.ids[tk]||Date.now()-(S.divs[tk]?.at||0)<20*36e5)continue;
     try{const r=await mcp.callTool(BX,'bigdata_company_tearsheet',{rp_entity_id:S.ids[tk],company_type:'Public',sections:['dividends']});
       S.divs[tk]={at:Date.now(),list:mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n')).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({d:x.date,amt:+String(x.amount).replace(/[^0-9.]/g,'')||0})).slice(0,12)}}catch(e){if(FATAL.includes(e.code)){fatal=e;break}}}
   // earnings dates once a day, for the IV-crush warnings and the earnings bump in estimated vol
-  if(!fatal&&S.earnAt!==today()&&ok.length)try{const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:ok.slice(0,100).map(tk=>S.ids[tk]),categories:['earnings-call'],start_date:today(),end_date:addDays(60)}});
-    keepEarn(mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n')));S.earnAt=today()}catch(e){if(FATAL.includes(e.code))fatal=e}
+  if(!fatal&&S.earnAt!==today())try{keepEarn(await getEarn(tks,60));S.earnAt=today()}catch(e){}
   splitFix();
-  if(fatal){for(const tk of tks)if(pxStat[tk]==='looking up…')pxStat[tk]='';$('#pxNote').textContent=mcpMsg(fatal)}
-  else $('#pxNote').textContent='Refreshed at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';
-  b.disabled=false;b.textContent='Refresh from Bigdata.com';fillPending();autoClose();runRules();render();save()};
+  if(fatal)$('#pxNote').textContent=mcpMsg(fatal);
+  else $('#pxNote').textContent=`Refreshed from ${SRCN[lastSrc]||'your data source'} at `+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';
+  b.disabled=false;b.textContent='Refresh prices';fillPending();autoClose();runRules();render();save()};
 const setPx=(tk,v)=>{if(!(v>0))return false;S.px[tk]={...S.px[tk],c:v,d:today(),manual:true};if(!S.watch.includes(tk))S.watch.push(tk);return true};
 // removing a ticker drops its saved prices too; tickers in open trades keep theirs (no × shown)
 $('#watch').addEventListener('click',e=>{const tk=e.target.closest('[data-unwatch]')?.dataset.unwatch;if(!tk)return;S.watch=S.watch.filter(x=>x!==tk);delete S.px[tk];delete S.hist[tk];delete S.volNow[tk];delete pxStat[tk];render();save()});
@@ -1014,16 +1048,18 @@ function mdRows(md){const out=[];let head=null,sec='';for(const ln of String(md)
   if(!head){head=c.map(x=>x.toLowerCase().replace(/\s*\(utc\)/,''));continue}const o={_sec:sec};head.forEach((h,i)=>o[h]=c[i]);
   // one-company earnings tables have no ticker column; it sits in the heading, e.g. "## Apple Inc. (AAPL)"
   if(!o.ticker&&o['release date'])o.ticker=sec.match(/\(([a-z0-9.\-]+)\)\s*$/)?.[1]?.toUpperCase();out.push(o)}return out}
-async function loadNews(tk,d){const k=tk+'|'+d;if(newsCache[k])return newsCache[k];const st=new Date(d+'T12:00');st.setDate(st.getDate()-1);
+async function loadNews(tk,d){const k=tk+'|'+d;if(newsCache[k])return newsCache[k];return newsCache[k]=await viaSrc({
+  local:async()=>(pj(await mcp.callTool(LX,'news',{...(tk==='MARKET'?{}:{ticker:tk,name:S.names[tk]||''}),date:d}))?.items||[]).slice(0,12).map(x=>({h:String(x.title||'(no headline)'),t:String(x.published||''),src:String(x.source||''),url:safeUrl(x.url),text:String(x.summary||'').slice(0,700)})),
+  bigdata:()=>bigNews(tk,d)})}
+async function bigNews(tk,d){const st=new Date(d+'T12:00');st.setDate(st.getDate()-1);
   const ts={start:fmtD(st)+'T00:00:00Z',end:d+'T23:59:59Z'};let req;
   if(tk==='MARKET')req={search_mode:'smart',query:{text:`Why the US stock market moved on ${d}: index moves, economic data, Fed and big company news`,filters:{timestamp:ts},max_chunks:12}};
   else{const id=await lookupId(tk);if(!id)throw {message:tk+' was not found on Bigdata.com.'};
     req={search_mode:'fast',query:{text:`why ${S.names[tk]||tk} shares moved, analyst actions, company news`,filters:{entity:{search_in:'ALL',any_of:[id]},category:{mode:'INCLUDE',values:['news']},timestamp:ts},max_chunks:12}}}
   const r=await mcp.callTool(BX,'bigdata_search',{request:req});let p=r.payload;if(typeof p==='string')try{p=JSON.parse(p)}catch(e){p={}}
-  return newsCache[k]=(p?.results||[]).slice(0,12).map(x=>({h:String(x.headline||'(no headline)'),t:String(x.timestamp||'').replace('T',' ').slice(0,16),src:String(x.source?.name||''),url:safeUrl(x.url),
+  return (p?.results||[]).slice(0,12).map(x=>({h:String(x.headline||'(no headline)'),t:String(x.timestamp||'').replace('T',' ').slice(0,16),src:String(x.source?.name||''),url:safeUrl(x.url),
     text:(x.chunks||[]).map(c=>String(c.text||'')).join(' ').replace(/\s+/g,' ').slice(0,700)}))}
-async function econ(start,end,impacts){const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'economic_calendar',countries:['US'],impacts,start_date:start,end_date:end}});
-  return mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n'))}
+async function econ(start,end,impacts){return viaSrc({bigdata:async()=>mdRows(txtOf(await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'economic_calendar',countries:['US'],impacts,start_date:start,end_date:end}})))})}
 const srcLinks=list=>list.map((x,i)=>`<div class="nw"><b>[${i+1}]</b> ${x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.h)}</a>`:esc(x.h)}<div class="note">${esc(x.src)} · ${esc(x.t)}</div>${x.text?`<details><summary class="note" style="cursor:pointer">excerpt</summary><p class="note">${esc(x.text)}</p></details>`:''}</div>`).join('');
 const nPick=()=>({tk:$('#nTk').value||'MARKET',d:$('#nD').value&&$('#nD').value<=today()?$('#nD').value:today()});
 function moveOn(tk,d){const h=S.hist[tk]||[],i=h.findIndex(x=>x.d===d);return i>0?(h[i].c/h[i-1].c-1)*100:null}
@@ -1032,7 +1068,7 @@ function drawWhy(k){const w=S.why[k];if(!w){$('#nWhyOut').innerHTML='';return}co
   ${(w.drivers||[]).map(x=>`<div class="drv">• ${esc(x.point)} <span class="note">${(x.sources||[]).map(n=>'['+esc(n)+']').join(' ')}</span></div>`).join('')}
   <p class="note">Confidence: ${esc(w.confidence)}${w.caveat?' · '+esc(w.caveat):''}</p>${(w.readBefore||[]).length?`<p><b>Check before trading:</b></p>${w.readBefore.map(x=>`<div class="drv">→ ${esc(x)}</div>`).join('')}`:''}
   <details><summary class="note" style="cursor:pointer;min-height:36px">Sources (${(w.src||[]).length})</summary>${srcLinks(w.src||[])}</details></div>`}
-async function newsBtn(btn,fn){if(!mcp){$('#nNote').textContent='News needs this page opened in Claude with Bigdata.com connected.';return}const old=btn.textContent;btn.disabled=true;btn.textContent='Loading…';
+async function newsBtn(btn,fn){if(!mcp){$('#nNote').textContent='News needs this page opened in Claude, with the NullEdge data server on your computer or Bigdata.com.';return}srcDown={};const old=btn.textContent;btn.disabled=true;btn.textContent='Loading…';
   try{await fn()}catch(e){$('#nNote').textContent=e.code?mcpMsg(e):(e.message||'Something went wrong.')}finally{btn.disabled=false;btn.textContent=old}}
 $('#nLoad').onclick=()=>newsBtn($('#nLoad'),async()=>{const {tk,d}=nPick(),items=await loadNews(tk,d);$('#nList').innerHTML=items.length?`<h3 style="margin:14px 0 4px">Headlines</h3>${srcLinks(items)}`:'<p class="note">No headlines found for that day.</p>';$('#nNote').textContent=`${items.length} headlines for ${tk==='MARKET'?'the market':tk}, ${d} and the day before.`});
 $('#nWhy').onclick=()=>newsBtn($('#nWhy'),async()=>{if(!sample){$('#nNote').textContent='Claude explanations need this page opened in Claude.';return}const {tk,d}=nPick(),items=await loadNews(tk,d);
@@ -1049,14 +1085,13 @@ Explain the most likely drivers using ONLY these items and releases. Say whether
   if(!j)return;const k=tk+'|'+d;S.why[k]={summary:String(j.summary||''),drivers:(Array.isArray(j.drivers)?j.drivers:[]).slice(0,4).map(x=>({point:String(x?.point||''),sources:(Array.isArray(x?.sources)?x.sources:[]).filter(n=>n>=1&&n<=items.length)})),
     confidence:String(j.confidence||'low'),readBefore:(Array.isArray(j.readBefore)?j.readBefore:[]).slice(0,3).map(String),caveat:String(j.caveat||''),move,src:items.map(({h,url,src,t})=>({h,url,src,t}))};
   drawWhy(k);$('#nNote').textContent='Saved to your journal for '+(tk==='MARKET'?'the market':tk)+' on '+d+'.';save()});
-$('#nCal').onclick=()=>newsBtn($('#nCal'),async()=>{const end=addDays(7);const rows=await econ(today(),end,['HIGH','MEDIUM']);let earn=[];
-  const ids=S.watch.map(tk=>S.ids[tk]).filter(Boolean);if(ids.length)try{const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:ids.slice(0,100),categories:['earnings-call'],start_date:today(),end_date:addDays(30)}});
-    earn=mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n')).filter(x=>x.ticker&&x['release date']);keepEarn(earn)}catch(e){}
+$('#nCal').onclick=()=>newsBtn($('#nCal'),async()=>{srcDown={};const end=addDays(7);let rows=[],noEcon=false;try{rows=await econ(today(),end,['HIGH','MEDIUM'])}catch(e){noEcon=true}let earn=[];
+  try{earn=(await getEarn(S.watch,30)).filter(x=>x['release date']<=addDays(30));keepEarn(earn)}catch(e){}
   const rel=rows.filter(x=>x._sec.startsWith('released')),up=rows.filter(x=>x._sec.startsWith('upcoming'));
   const tbl=(list,cols)=>`<div class="scroll"><table class="cal"><tr>${cols.map(([h,,r])=>`<th${r?' class="r"':''}>${h}</th>`).join('')}</tr>${list.map(x=>`<tr>${cols.map(([,k,r])=>`<td${r?' class="r"':''}>${esc(x[k]??'')}</td>`).join('')}</tr>`).join('')}</table></div>`;
   $('#nCalOut').innerHTML=`<div class="card"><b>Before you trade (US, high and medium impact, times UTC)</b>
   ${rel.length?`<p class="note" style="margin-top:8px">Released today</p>${tbl(rel,[['Event','indicator'],['Actual','actual',1],['Expected','consensus',1],['Surprise','surprise',1]])}`:''}
-  <p class="note" style="margin-top:8px">Next 7 days</p>${up.length?tbl(up.slice(0,25),[['When','date'],['Event','indicator'],['Expected','consensus',1],['Previous','previous',1]]):'<p class="note">Nothing scheduled.</p>'}
+  <p class="note" style="margin-top:8px">Next 7 days</p>${noEcon?'<p class="note">The economic calendar comes from Bigdata.com only, so it is missing here.</p>':up.length?tbl(up.slice(0,25),[['When','date'],['Event','indicator'],['Expected','consensus',1],['Previous','previous',1]]):'<p class="note">Nothing scheduled.</p>'}
   <p class="note" style="margin-top:8px">Earnings for your tickers (next 30 days)</p>${earn.length?tbl(earn,[['Ticker','ticker'],['Date','release date'],['Call (UTC)','earnings call time'],['Period','period']]):'<p class="note">None found (refresh prices first so tickers are recognised).</p>'}
   <p class="note">Big scheduled events make options pricier beforehand and can crush them after (IV crush).</p></div>`;$('#nNote').textContent='Calendar loaded.'});
 $('#nTk').onchange=$('#nD').onchange=()=>{const {tk,d}=nPick();drawWhy(tk+'|'+d);$('#nList').innerHTML=''};
@@ -1064,6 +1099,7 @@ $('#nTk').onchange=$('#nD').onchange=()=>{const {tk,d}=nPick();drawWhy(tk+'|'+d)
 /* ---------- misc events ---------- */
 const addTk=()=>{const tk=$('#addTk').value.trim().toUpperCase();if(/^[A-Z][A-Z.\-]{0,7}$/.test(tk)&&!S.watch.includes(tk)){S.watch.push(tk);render();save()}$('#addTk').value=''};
 $('#addTkB').onclick=addTk;$('#addTk').addEventListener('keydown',e=>{if(e.key==='Enter')addTk()});
+$('#dsrc').onchange=e=>{S.dsrc=e.target.value;srcDown={};newsCache&&Object.keys(newsCache).forEach(k=>delete newsCache[k]);save()};
 $('#cfg').addEventListener('change',e=>{const k=e.target.dataset.cfg,v=+e.target.value;if(k&&v>=0){S.cfg[k]=v;if(k==='rate')RATE=v/100;autoClose();save();e.target.blur();render()}});
 $('#trades').addEventListener('change',e=>{const tg=e.target.dataset.tag;if(tg){S.trades.find(t=>t.id===tg).tag=e.target.value||undefined;save();return}
 });

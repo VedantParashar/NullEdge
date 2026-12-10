@@ -12,15 +12,49 @@ Built by Vedant Parashar, AI-assisted with Claude ([how it was built](#how-it-wa
 
 ![Board on desktop](docs/screenshots/board-desktop.png)
 
-## Before you start: connect Bigdata.com
+## Before you start: market data
 
-NullEdge gets live prices, charts, news and the bots' research from the **Bigdata.com connector** in Claude. It isn't added automatically:
+Logging trades works straight away. Live prices, the chart, news and the Claude bots need a market data source. There are two, and NullEdge uses whichever works (Settings: More → Prices → "Market data from"):
 
-1. Sign in to [claude.ai](https://claude.ai).
-2. Go to **Settings → Connectors**, find **Bigdata.com** and connect it.
-3. Open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and tap **Check connection** on the welcome card. Allow access when Claude asks.
+1. **Free, on your computer:** the small NullEdge data server in this repo, used through the Claude desktop app. No account, no API key, no credits. See [Free market data on your computer](#free-market-data-on-your-computer).
+2. **Bigdata.com connector:** works everywhere, including the phone app. In claude.ai go to **Settings → Connectors** and connect **Bigdata.com**. New accounts get free credits; after that it is paid.
 
-Without it you can still log trades and type prices in by hand, but the chart, news and Claude bots won't have market data. Each person who opens the link gets their own private, empty board.
+Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and tap **Check connection** on the welcome card. Without either, you can still type prices in by hand. Each person who opens the link gets their own private, empty board.
+
+## Free market data on your computer
+
+`local-server/nulledge-data.mjs` is a single file with no dependencies. The Claude desktop app runs it on your computer, and NullEdge asks it for:
+
+- **prices:** daily candles, dividends and splits (Yahoo Finance)
+- **news:** headlines for a ticker or the market on any day (Google News and Yahoo Finance)
+- **earnings:** upcoming earnings dates (Nasdaq's calendar)
+
+**Setup (about 10 minutes):**
+
+1. Install the [Claude desktop app](https://claude.ai/download) and [Node.js](https://nodejs.org) 18 or newer.
+2. Download this repo (green **Code** button → **Download ZIP**, then unzip it), or `git clone` it.
+3. In the Claude desktop app open **Settings → Developer → Edit Config**. That opens `claude_desktop_config.json`. Add this, with the real path to the file:
+
+   ```json
+   {
+     "mcpServers": {
+       "nulledge-data": {
+         "command": "node",
+         "args": ["/full/path/to/NullEdge/local-server/nulledge-data.mjs"]
+       }
+     }
+   }
+   ```
+
+   On Windows the path looks like `"C:\\Users\\you\\Downloads\\NullEdge\\local-server\\nulledge-data.mjs"`. Keep the name `nulledge-data` exactly, since that is the name NullEdge looks for. If the file already has other servers, add this one inside the same `"mcpServers"` block.
+4. Quit and reopen the Claude desktop app, open NullEdge in it, and tap **Check connection** (or **Refresh prices** under More). Allow the data server when Claude asks.
+
+**Good to know:**
+
+- It only works while NullEdge is open in the Claude desktop app on that computer. Prices it fetches are saved, so your phone shows them after they sync.
+- The sources are public pages meant for personal use, not official APIs. Keep it personal and non-commercial, and expect a source to break now and then.
+- The economic calendar (CPI, Fed and so on) is only available through Bigdata.com.
+- To check the server on its own: `node local-server/nulledge-data.mjs` should print `nulledge-data 1.0.0 ready` (stop it with Ctrl+C).
 
 ## Why it exists
 
@@ -61,13 +95,13 @@ I built NullEdge with Claude as an AI pair programmer, which is why the commits 
 
 - **One self-contained HTML file** (`index.html`): vanilla JavaScript, no framework, no build step, no backend.
 - **Runs as a Claude artifact**, using Claude's platform for storage (one private JSON document per user), AI calls (trade parsing, screenshot reading, the bots, explanations) and connectors.
-- **Market data:** the [Bigdata.com](https://bigdata.com) connector (prices, news, calendars, dividends).
+- **Market data:** the free NullEdge data server on your computer (`local-server/`, a zero-dependency Node MCP server: Yahoo Finance prices, Google News and Yahoo headlines, Nasdaq earnings dates), or the [Bigdata.com](https://bigdata.com) connector. NullEdge tries your computer first and falls back automatically when a source is missing or out of credits.
 - **Charts:** [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) v4.2.3 (Apache-2.0), bundled inline; the portfolio chart is hand-drawn SVG.
 - **Tests:** a Node script covering pricing, strategies, rules, market hours, settlement, benchmarks and expiries.
 
 ## Running it
 
-**In Claude (full app):** connect Bigdata.com first (see [Before you start](#before-you-start-connect-bigdatacom)), then open **[NullEdge on Claude](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** on the web, desktop or the iPhone/Android app. You need a Claude account; AI features run on your own Claude usage.
+**In Claude (full app):** set up a market data source first (see [Before you start](#before-you-start-market-data)), then open **[NullEdge on Claude](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** on the web, desktop or the iPhone/Android app. You need a Claude account; AI features run on your own Claude usage.
 
 **Locally (UI only):**
 
@@ -90,6 +124,7 @@ for tz in Europe/Berlin America/New_York Asia/Tokyo; do TZ=$tz node tests/logic.
 
 ```
 index.html              the whole app: markup, styles, logic
+local-server/           free market data server for the Claude desktop app
 CLAUDE.md               design system and working rules for changes
 docs/FEATURES.txt       full feature list and competitive comparison
 docs/sample-data.json   sample trades and prices to import
@@ -101,6 +136,7 @@ tests/logic.test.js     logic tests (Node)
 
 - Option values are model estimates unless you type a real price; there is no live options feed.
 - Charts use daily candles; no intraday data.
+- The free data server works only in the Claude desktop app; the economic calendar needs Bigdata.com.
 - The bots act when you tap "Run the Claude investors", not in the background.
 - One EUR/USD rate is used per trade; currency moves are ignored.
 - Chance of profit is the risk-neutral figure implied by option prices, not a forecast.

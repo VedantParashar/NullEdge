@@ -105,6 +105,24 @@ if(S.earn.ERN!==addDays(2)||S.earn.PAST||S.earn.OLD)throw new Error('keepEarn '+
 const et=d=>({ticker:'ERN',legs:[{kind:'call',side:1,K:100,exp:d,prem:1,iv:.3}]});if(earnBefore(et(addDays(3)))!==addDays(2)||earnBefore(et(addDays(1))))throw new Error('earnBefore');
 const one=mdRows(['## Apple Inc. (AAPL)','','| RELEASE DATE | EARNINGS CALL TIME | PERIOD |','|---|---|---|','| 2027-01-28 | 22:00 | Q1 2027 |'].join(String.fromCharCode(10))),many=mdRows(['## Earnings','| TICKER | COMPANY NAME | RELEASE DATE |','|-|-|-|','| MSFT | Microsoft | 2027-01-27 |'].join(String.fromCharCode(10)));
 console.log('earnings rows',JSON.stringify(one),JSON.stringify(many));if(one[0].ticker!=='AAPL'||one[0]['release date']!=='2027-01-28'||many[0].ticker!=='MSFT')throw new Error('earnings table parse');
+// data sources: the computer's server first; a missing one is skipped, an out-of-credits one is reported plainly
+setTimeout(async()=>{const calls=[];let localUp=false;
+  mcp={callTool:async(sv,tool,a)=>{calls.push(sv+':'+tool);
+    if(sv==='host:nulledge-data'){if(!localUp)throw {code:'server_not_connected',message:'not here'};
+      if(tool==='prices')return {structuredContent:{tickers:{KO:{currency:'USD',exchange:'NYQ',us:true,name:'The Coca-Cola Company',rows:[{d:'2026-12-09',o:96,h:97,l:95,c:96.08},{d:'2026-12-10',o:96,h:96,l:94,c:94.91}],dividends:[{d:'2026-12-01',amt:.53}]},SAPX:{currency:'EUR',exchange:'GER',us:false,name:'x',rows:[{d:'2026-12-10',o:1,h:1,l:1,c:200}]},BAD:{error:'404'}}},content:[]};
+      if(tool==='news')return {content:[{type:'text',text:JSON.stringify({items:[{title:'Coke rises',url:'https://example.com/a',source:'Wire',published:'2026-12-10 14:00',summary:'s'}]})}]};
+      if(tool==='earnings')return {payload:{earnings:[{ticker:'KO',date:'2027-02-10',time:'pre-market'}]}}}
+    if(tool==='find_securities')throw {code:'tool_error',message:"You've used up your credits. Go to Bigdata"};
+    throw {code:'tool_error',message:'unexpected '+tool}}};
+  S.dsrc='auto';srcDown={};let err=null;try{await getHist(['KO'],'2026-12-01')}catch(e){err=e}
+  if(!err||err.src!=='bigdata'||!srcDown.local||!srcDown.bigdata||!mcpMsg(err).includes('out of credits'))throw new Error('fallback '+JSON.stringify(err)+' '+calls);
+  console.log('sources: local missing, bigdata out of credits ->',mcpMsg(err).slice(0,60));
+  localUp=true;srcDown={};const h=await getHist(['KO','SAPX','BAD'],'2026-12-01');
+  if(lastSrc!=='local'||h.KO.length!==2||h.KO.ccy!=='USD'||!foreign('SAPX',h.SAPX)||h.BAD||S.names.KO!=='The Coca-Cola Company'||S.divs.KO.list[0].amt!==.53)throw new Error('local prices '+JSON.stringify(h));
+  const nw=await loadNews('KO','2026-12-10'),er=await getEarn(['KO']);
+  if(nw[0].h!=='Coke rises'||nw[0].url!=='https://example.com/a'||er[0]['release date']!=='2027-02-10'||er[0].ticker!=='KO')throw new Error('local news/earnings');
+  S.dsrc='bigdata';srcDown={};let e2=null;try{await getHist(['KO'],'2026-12-01')}catch(e){e2=e}if(e2?.src!=='bigdata')throw new Error('bigdata only');S.dsrc='auto';
+  console.log('sources ok: local prices, news, earnings; choice respected')},50);
 // a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
 S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
   bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);
