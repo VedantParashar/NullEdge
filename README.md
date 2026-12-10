@@ -4,9 +4,11 @@
 
 **[Open NullEdge in Claude →](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** · Paper trading only. Not investment advice.
 
-| Board | Trades | Chart |
-|---|---|---|
-| ![Board on a phone](docs/screenshots/board-phone.png) | ![Trade history](docs/screenshots/trades-phone.png) | ![Chart with drawings](docs/screenshots/chart-phone.png) |
+Built by Vedant Parashar, AI-assisted with Claude ([how it was built](#how-it-was-built)).
+
+| Board | Trade card | Trades | Chart |
+|---|---|---|---|
+| ![Board on a phone](docs/screenshots/board-phone.png) | ![Open option trade with payoff chart](docs/screenshots/trade-card-phone.png) | ![Trade history](docs/screenshots/trades-phone.png) | ![Chart with drawings](docs/screenshots/chart-phone.png) |
 
 ![Board on desktop](docs/screenshots/board-desktop.png)
 
@@ -38,6 +40,23 @@ Most paper trading happens in a vacuum: you see a profit or a loss but never whe
 
 Full feature list and comparison with similar services: [docs/FEATURES.txt](docs/FEATURES.txt).
 
+## How it was built
+
+I built NullEdge with Claude as an AI pair programmer, which is why the commits are authored by Claude. Claude wrote most of the code. My part:
+
+- **The idea.** I was learning options by paper trading on XTB, which has no options paper account, and wanted to know whether my trades beat simply buying the S&P 500, or beat an AI making its own picks.
+- **Product and feature decisions.** What to build and in what order: four Claude bots with independent portfolios, a separate short-term bot, an S&P twin for every trade, a fixed bankroll per bot, logging trades from plain text or a broker screenshot, and onboarding for the market-data connector.
+- **Design decisions.** The direction (a calm, dark fintech style), what goes on the first screen, and what to cut. I reviewed every version on phone and desktop and asked for changes.
+- **Testing.** I used it with my own trades, reported what was wrong or unclear, and asked for research into similar apps and for independent reviews before each round of changes.
+
+## Engineering highlights
+
+- **Options pricing:** Black-Scholes with the USD interest rate, a volatility smile, volatility implied from each entry price, a bigger expected move before earnings, and a trading-hours clock (a session counts 0.75 of a day, each night 0.25).
+- **Fair scoring:** each trade is compared with the same money in the S&P 500 over the same period; lanes are ranked by average excess return per trade, with a seeded bootstrap 90% range and no "skill" verdict before 30 trades.
+- **Market-time correctness:** NYSE hours, holidays and early closes; expiry and settlement in New York time whatever the user's time zone; tests run in six time zones.
+- **Data integrity:** bots trade only on same-session prices, late-logged trades are marked, non-USD listings are refused, and data migrations are tested to leave existing values unchanged.
+- **Constraints:** one HTML file with no build step, running inside Claude, with adaptive pruning to keep each user's saved data under the platform's 256 KB limit.
+
 ## Tech stack
 
 - **One self-contained HTML file** (`index.html`): vanilla JavaScript, no framework, no build step, no backend.
@@ -64,6 +83,7 @@ Outside Claude, the AI features and live prices are unavailable, but you can fil
 
 ```bash
 node tests/logic.test.js
+for tz in Europe/Berlin America/New_York Asia/Tokyo; do TZ=$tz node tests/logic.test.js; done   # time-zone checks
 ```
 
 ## Project layout
