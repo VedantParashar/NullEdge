@@ -25,7 +25,7 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 
 `local-server/nulledge-data.mjs` is a single file with no dependencies. The Claude desktop app runs it on your computer, and NullEdge asks it for:
 
-- **prices:** daily candles, dividends and splits (Yahoo Finance)
+- **prices:** daily candles, dividends and splits (Yahoo Finance; when Yahoo refuses your connection, it switches to Nasdaq's quote pages for 30 minutes)
 - **news:** headlines for a ticker or the market on any day (Google News and Yahoo Finance)
 - **earnings:** upcoming earnings dates (Nasdaq's calendar)
 

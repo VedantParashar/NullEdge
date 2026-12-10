@@ -370,7 +370,7 @@ function closeKids(t,at){for(const x of S.trades)if(x.parent===t.id&&x.src==='sp
 function splitFix(){const F=[1/2,1/3,1/4,1/5,1/8,1/10,1/15,1/20,1/25,1/50,2,3,4,5,10];for(const t of S.trades){if(t.pending||t.src==='cash'||t.split)continue;
   const row=(S.hist[t.ticker]||[]).find(h=>h.d===t.opened);if(!row)continue;const r=row.c/t.S0;if(r>.6&&r<1.6)continue;const f=F.find(f=>Math.abs(r/f-1)<.12);if(!f)continue;
   t.S0*=f;t.legs=t.legs.map(l=>({...l,K:l.K*f,prem:l.prem*f}));if(t.closed?.S)t.closed.S*=f;t.split=f}}
-function fillPending(){for(const t of S.trades){if(!t.pending||t.void)continue;const row=(S.hist[t.ticker]||[]).find(h=>h.d===t.pending&&h.o>0);if(!row)continue;
+function fillPending(){for(const t of S.trades){if(!t.pending||t.void)continue;const row=(S.hist[t.ticker]||[]).find(h=>h.d===t.pending&&h.o>0&&!h.live);if(!row)continue;
   const o=nyOpenAt(t.pending),cl=nyAt(t.pending,closeMin(t.pending)),late=t.fillAt>0&&t.fillAt-o>cl-t.fillAt;
   // a close fill waits for that day's final close
   if(late&&!(t.pending<nyParts(Date.now()).d||(S.px[t.ticker]?.at||0)>=cl&&!S.px[t.ticker]?.manual))continue;

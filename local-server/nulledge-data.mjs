@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // NullEdge local data server: free US stock prices, news and earnings dates for NullEdge,
 // run on your own computer by the Claude desktop app. No API keys, no dependencies (Node 18+).
-// Sources: Yahoo Finance daily chart, Google News and Yahoo Finance RSS, Nasdaq earnings calendar.
+// Sources: Yahoo Finance daily chart (Nasdaq's quote pages when Yahoo refuses), Google News and Yahoo Finance RSS, Nasdaq earnings calendar.
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const US_EXCHANGES = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS', 'NAS', 'NYS', 'NIM', 'CXI', 'SNP', 'DJI', 'NSI']);
 
 async function get(url, kind = 'json') {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: kind === 'json' ? 'application/json' : '*/*' }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: kind === 'json' ? 'application/json, text/plain, */*' : '*/*' }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) { const e = new Error(`${new URL(url).host} answered ${r.status}`); e.status = r.status; throw e; }
   return kind === 'json' ? r.json() : r.text();
 }
 const day = (sec, off = 0) => new Date((sec + off) * 1000).toISOString().slice(0, 10);
@@ -44,12 +44,45 @@ async function pricesOne(tk, from, to) {
     splits: Object.values(ev.splits || {}).map(x => ({ d: day(x.date, off), ratio: x.numerator / x.denominator })),
   };
 }
+// ---- fallback prices from Nasdaq's quote pages (US listings only, so always USD) ----
+const num = v => { const x = parseFloat(String(v ?? '').replace(/[$,\s]/g, '')); return Number.isFinite(x) ? x : null; };
+const mdy = s => { const m = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[1]}-${m[2]}` : ''; };
+const nqClass = new Map();
+async function nq(tk, path, extra = '') {
+  const sym = encodeURIComponent(tk.replace(/-/g, '.'));
+  for (const cls of nqClass.has(tk) ? [nqClass.get(tk)] : ['stocks', 'etf']) {
+    const j = await get(`https://api.nasdaq.com/api/quote/${sym}/${path}?assetclass=${cls}${extra}`);
+    if (j?.data) { nqClass.set(tk, cls); return j.data; }
+  }
+  throw new Error('not found on Nasdaq');
+}
+async function pricesNasdaq(tk, from, to) {
+  const h = await nq(tk, 'historical', `&fromdate=${from}&todate=${to}&limit=400`);
+  const rows = (h.tradesTable?.rows || []).map(r => ({ d: mdy(r.date), o: num(r.open), h: num(r.high), l: num(r.low), c: num(r.close) })).filter(r => r.d && r.c > 0).sort((a, b) => (a.d < b.d ? -1 : 1));
+  let info = null; try { info = await nq(tk, 'info'); } catch { /* history alone is still useful */ }
+  // today's session is not in the history yet: add the live price, flagged so it is never used as an opening fill
+  const pd = info?.primaryData, last = num(pd?.lastSalePrice), ts = new Date(String(pd?.lastTradeTimestamp || '').replace(/ ET$/, '').replace(/ (AM|PM)$/, ' $1'));
+  const tday = isNaN(ts) ? '' : `${ts.getFullYear()}-${String(ts.getMonth() + 1).padStart(2, '0')}-${String(ts.getDate()).padStart(2, '0')}`;
+  if (last > 0 && tday && tday <= to && tday > (rows.at(-1)?.d || '')) {
+    const [lo, hi] = String(info.keyStats?.dayrange?.value || '').split(' - ').map(num), prev = rows.at(-1)?.c ?? last;
+    rows.push({ d: tday, o: prev, h: Math.max(hi || last, last, prev), l: Math.min(lo || last, last, prev), c: last, live: true });
+  }
+  return { currency: 'USD', exchange: info?.exchange || 'US', us: true, type: info?.stockType || '', name: String(info?.companyName || '').replace(/\s+/g, ' ').replace(/\s+(Common Stock|Class [A-C] .*|Ordinary Shares.*|American Depositary Shares.*)$/i, ''), rows, dividends: [], splits: [], via: 'nasdaq' };
+}
+let yahooPausedUntil = process.env.NULLEDGE_NO_YAHOO ? Infinity : 0; // set NULLEDGE_NO_YAHOO=1 to use Nasdaq only
+async function priceOne(tk, from, to) {
+  if (Date.now() > yahooPausedUntil) {
+    try { return { ...(await pricesOne(tk, from, to)), via: 'yahoo' }; }
+    catch (e) { if (e.status === 429 || e.status === 401 || e.status === 403) yahooPausedUntil = Date.now() + 30 * 6e4; else if (e.status !== 404) throw e; }
+  }
+  return pricesNasdaq(tk, from, to);
+}
 async function prices({ tickers, from, to }) {
   const tks = [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, 30);
   if (!tks.length) throw new Error('give tickers, e.g. ["AAPL","SPY"]');
   const f = DATE.test(from) ? from : addDays(today(), -90), t = DATE.test(to) ? to : today();
   const out = {};
-  await pool(tks, 4, async tk => { try { out[tk] = await pricesOne(tk, f, t); } catch (e) { out[tk] = { error: String(e.message || e) }; } });
+  await pool(tks, 3, async tk => { try { out[tk] = await priceOne(tk, f, t); } catch (e) { out[tk] = { error: String(e.message || e) }; } });
   return { tickers: out };
 }
 
