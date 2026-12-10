@@ -105,6 +105,11 @@ if(S.earn.ERN!==addDays(2)||S.earn.PAST||S.earn.OLD)throw new Error('keepEarn '+
 const et=d=>({ticker:'ERN',legs:[{kind:'call',side:1,K:100,exp:d,prem:1,iv:.3}]});if(earnBefore(et(addDays(3)))!==addDays(2)||earnBefore(et(addDays(1))))throw new Error('earnBefore');
 const one=mdRows(['## Apple Inc. (AAPL)','','| RELEASE DATE | EARNINGS CALL TIME | PERIOD |','|---|---|---|','| 2027-01-28 | 22:00 | Q1 2027 |'].join(String.fromCharCode(10))),many=mdRows(['## Earnings','| TICKER | COMPANY NAME | RELEASE DATE |','|-|-|-|','| MSFT | Microsoft | 2027-01-27 |'].join(String.fromCharCode(10)));
 console.log('earnings rows',JSON.stringify(one),JSON.stringify(many));if(one[0].ticker!=='AAPL'||one[0]['release date']!=='2027-01-28'||many[0].ticker!=='MSFT')throw new Error('earnings table parse');
+// a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
+S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
+  bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);
+console.log('bot cash',botCash('c:test').toFixed(2),'closed pnl',pl(bc).net.toFixed(2));if(Math.abs(botCash('c:test')-(500-120+pl(bc).net))>1e-9||!(pl(bc).net>0))throw new Error('botCash');
+S.trades=S.trades.filter(x=>x.src!=='c:test');
 // the S&P twin fills at the open or the close of its day, whichever is nearer the trade
 S.hist.SPY=[{d:'2026-12-03',o:600,h:612,l:598,c:610}];const tw=f=>({id:'tw'+f,src:'spy',ticker:'SPY',S0:1,stake:20,fx:1,opened:'2026-12-03',pending:'2026-12-03',fillAt:nyAt('2026-12-03',f),legs:[{kind:'stock',side:1,K:0,exp:'2026-12-10',prem:0,iv:0}]});
 const twA=tw(600),twB=tw(900);S.trades.push(twA,twB);fillPending();console.log('twin fills',twA.S0,twB.S0,twB.filledAtClose);

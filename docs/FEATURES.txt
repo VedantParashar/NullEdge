@@ -66,6 +66,12 @@ Rules they follow:
   - Prices must come from today's session; no stale prices.
   - Stake between a min and max you set (default EUR 50-100), sized by the
     bot's own conviction.
+  - Bankroll: each bot gets the same budget (default EUR 500, set under
+    Strategies). Cash free = bankroll + realised P&L - stakes in open
+    trades. A bot never stakes more than its free cash; with less than
+    the minimum stake free it opens nothing until it sells. Bots see their
+    cash when reviewing holdings, so selling to fund a better idea is a
+    real trade-off. Each bot's free cash shows on its button.
   - At most 6 open positions per bot.
   - Every trade stores the thesis, risks, exit plan, confidence and the
     news headlines it used.
