@@ -44,6 +44,11 @@ also on iPhone through the Claude app)
   on Log a trade: it is matched to your open trade (ticker, strike,
   expiry) and closed at that price and time. A real fill pays no extra
   slippage; the S&P twin and copies close at the same moment.
+  A trade NullEdge already settled at expiry can be corrected the same
+  way ("Sold it before expiry? Correct the exit"): it, its twin and the
+  copies are reopened and closed at your real exit. With one option leg,
+  the stock price at the moment of the sale is read from the option
+  price you got, since there are no intraday prices.
 - Logged late: a trade saved more than 2 hours after the price it uses is
   marked on its card, since it could have been picked with hindsight.
 

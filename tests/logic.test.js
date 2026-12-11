@@ -138,7 +138,13 @@ setTimeout(async()=>{const calls=[];let localUp=false;
  S.hist.AVGX=[{d:'2026-12-11',o:330,h:346,l:329,c:344.9}];S.hist.SPY=[...(S.hist.SPY||[]),{d:'2026-12-11',o:600,h:606,l:599,c:604}];S.trades.push(av,tw);
  closeMine(av,14.863,cl);console.log('your exit',JSON.stringify(av.closed),'net',pl(av).net.toFixed(2),'twin closed',!!tw.closed);
  if(!av.closed?.manual||av.closed.V!==14.863||Math.abs(pl(av).net-24.62)>.06||!tw.closed||sellForm(av)!=='')throw new Error('closeMine');
- S.trades=S.trades.filter(x=>!x.id.startsWith('avx'));S.cfg.fee=fee0}
+ // the same trade wrongly settled at expiry (intrinsic 20.55): your real exit replaces it, and the twin and copies settle again at that moment
+ const av2={...av,id:'avy',closed:{date:'2026-12-11',at:cl+5*36e5,S:350.55,V:20.55,auto:true,why:'expiry'}},tw2={...tw,id:'avy-tw',parent:'avy',closed:{date:'2026-12-11',at:cl+5*36e5,S:706.5,V:706.5,auto:true,why:'expiry'}},
+   st2={...av,id:'avy-st',src:'stops',parent:'avy',closed:{date:'2026-12-11',at:cl-6*36e5,S:318,V:1.7,why:'stop'}},ho2={...av,id:'avy-ho',src:'hold',parent:'avy',legs:[{kind:'stock',side:1,K:0,exp:'2026-12-11',prem:320,iv:0}],closed:{date:'2026-12-11',at:cl+5*36e5,S:350.55,V:350.55,auto:true,why:'expiry'}};
+ S.trades.push(av2,tw2,st2,ho2);if(!sellForm(av2).includes('Correct the exit'))throw new Error('fix form');closeMine(av2,14.863,cl);
+ console.log('corrected',av2.closed.V,pl(av2).net.toFixed(2),'twin',tw2.closed.why,'stops kept',st2.closed.why,'hold',ho2.closed.why);
+ if(av2.closed.V!==14.863||av2.closed.auto||tw2.closed.auto||tw2.closed.at!==cl||st2.closed.why!=='stop'||ho2.closed.at!==cl)throw new Error('correct expiry exit');
+ S.trades=S.trades.filter(x=>!x.id.startsWith('avx')&&!x.id.startsWith('avy'));S.cfg.fee=fee0}
 // a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
 S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
   bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);

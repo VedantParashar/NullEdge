@@ -623,17 +623,24 @@ function markForm(t){if(t.closed||t.pending||t.void||t.src==='spy'||!t.legs.some
   <div class="row"><input id="mk_${t.id}_${i}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${l.mark?l.mark.p:'e.g. 3.20'}" style="flex:1;min-width:0"><button class="ghost" data-mark="${t.id}|${i}">Use</button></div>
   <div class="note">${l.mark?`Last real price $${l.mark.p} at ${new Date(l.mark.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (stock $${l.mark.S}, vol ${Math.round(l.ivNow*100)}%). Between updates the app estimates from that.`:'Without one, the app estimates the option from the entry price.'}</div></div>`).join('')+'</details>'}
 // your real exit: the price your broker filled, at the time it filled (the S&P twin and the copies close with it)
-function closeMine(t,P,at){const d=fmtD(new Date(at)),opt=t.legs.some(isOpt),row=(S.hist[t.ticker]||[]).filter(h=>h.d<=d).at(-1);
-  const Sx=opt?(d===today()&&px(t.ticker)?px(t.ticker):row?.c||px(t.ticker)||t.S0):P,V=opt?(net(t)>=0?P:-P):valAt(t,P,at);
+function closeMine(t,P,at){
+  // settled at expiry but really sold earlier: reopen it, its S&P twin and the copies that settled with it, then close them all at the real exit
+  if(t.closed?.auto)for(const x of S.trades)if((x.id===t.id||x.parent===t.id)&&x.closed?.auto)delete x.closed;
+  const d=fmtD(new Date(at)),opt=t.legs.some(isOpt),row=(S.hist[t.ticker]||[]).filter(h=>h.d<=d).at(-1);
+  const o1=t.legs.length===1&&opt?t.legs[0]:null,T1=o1?yrsAt(o1.exp,at):0;
+  // one option leg: read the stock price at the moment of the sale from the fill itself, since there are no intraday prices
+  let Sx=opt?(d===today()&&px(t.ticker)?px(t.ticker):row?.c||px(t.ticker)||t.S0):P;
+  if(o1&&P>0){let lo=o1.K*.2,hi=o1.K*5;const f=x=>bs(o1.kind,x,o1.K,T1,ivN(o1,t))-P,up=o1.kind==='call';for(let i=0;i<80;i++){const m=(lo+hi)/2;(f(m)>0)===up?hi=m:lo=m}Sx=+((lo+hi)/2).toFixed(2)}
+  const V=opt?(net(t)>=0?P:-P):valAt(t,P,at);
   closeKids(t,at);for(const x of S.trades)if(!x.closed&&x.src!=='spy'&&(x.id===t.id||(t.src==='me'&&x.parent===t.id&&x.src!=='stops')))
     x.closed=x.id===t.id?{date:d,at,S:Sx,V,why:'your sale',manual:true}:{date:d,at,S:x.src==='cash'?x.S0:Sx,V:valAt(x,x.src==='cash'?x.S0:Sx,at),why:'by hand'}}
-function sellForm(t){if(t.closed||t.pending||t.void||t.src!=='me')return '';const opt=t.legs.some(isOpt),one=t.legs.filter(isOpt).length===1,credit=opt&&net(t)<0,n=new Date(),hm=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+function sellForm(t){if((t.closed&&!t.closed.auto)||t.pending||t.void||t.src!=='me')return '';const fix=!!t.closed;const opt=t.legs.some(isOpt),one=t.legs.filter(isOpt).length===1,credit=opt&&net(t)<0,n=new Date(),hm=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
   const est=opt?Math.abs(valAt(t,px(t.ticker)??t.S0,Date.now())):px(t.ticker)??t.S0;
-  return `<details class="adv"><summary>Closed it at your broker? Log your exit</summary><div class="mk">
+  return `<details class="adv"><summary>${fix?'Sold it before expiry? Correct the exit':'Closed it at your broker? Log your exit'}</summary><div class="mk">
   <label for="sp_${t.id}">${opt?(credit?'Bought back for':'Sold for')+(one?' ($ per share, the broker’s “Close price”)':' ($ per share, net for the whole position)'):'Sold at ($ per share)'}</label>
   <div class="row"><input id="sp_${t.id}" type="number" min="0" step="0.001" inputmode="decimal" placeholder="${est>0?est.toFixed(2):'e.g. 4.20'}" style="flex:1;min-width:0">
   <input id="sd_${t.id}" type="date" value="${today()}" max="${today()}" aria-label="Close date" style="width:auto"><input id="st_${t.id}" type="time" value="${hm}" aria-label="Close time, your time" style="width:auto"></div>
-  <div class="row"><button class="ghost" data-sell="${t.id}">Close at this price</button></div>
+  <div class="row"><button class="ghost" data-sell="${t.id}">${fix?'Use this exit instead':'Close at this price'}</button></div>
   <div class="note">Date and time in your time zone. Or drop your broker’s screenshot of the closed position on “Log a trade” and it is matched to this trade.</div></div></details>`}
 // one-line label a beginner can read: what was bought, the expiry, the money in
 function legLabel(t){const o=t.legs.filter(isOpt),$$=x=>'$'+(+x),cap=w=>w[0].toUpperCase()+w.slice(1),ex=o[0]?' · exp '+shortD(o[0].exp):'';
@@ -947,7 +954,7 @@ Read carefully:
   // a screenshot of a closed position closes your matching open trade instead of logging a new one
   const cp=num(j.closed?.price),cd=/^\d{4}-\d{2}-\d{2}$/.test(j.closed?.date)?j.closed.date:null;
   if(cp!=null&&cd&&tk){const L=(Array.isArray(j.legs)?j.legs:[]).filter(l=>l?.kind==='call'||l?.kind==='put');
-    const m=S.trades.find(t=>t.src==='me'&&!t.closed&&!t.void&&t.ticker===tk&&t.legs.filter(isOpt).length===L.length&&L.every(l=>t.legs.some(x=>isOpt(x)&&x.kind===l.kind&&(num(l.strike)==null||Math.abs(x.K-num(l.strike))<.01)&&(!l.expiry||x.exp===l.expiry))));
+    const m=S.trades.find(t=>t.src==='me'&&(!t.closed||t.closed.auto)&&!t.void&&t.ticker===tk&&t.legs.filter(isOpt).length===L.length&&L.every(l=>t.legs.some(x=>isOpt(x)&&x.kind===l.kind&&(num(l.strike)==null||Math.abs(x.K-num(l.strike))<.01)&&(!l.expiry||x.exp===l.expiry))));
     if(!m){$('#nlNote').textContent=`This shows a closed ${tk} position, but none of your open trades matches it. Log the opening first, then drop this screenshot again.`;return}
     const at=Math.min(new Date(cd+'T'+(/^\d{2}:\d{2}$/.test(j.closed.time)?j.closed.time:'16:00')).getTime(),Date.now());if(!(at>=tOpen(m))){$('#nlNote').textContent='The close time on this screenshot is before the trade opened. Use “Log your exit” on the trade instead.';return}
     closeMine(m,cp,at);render();save();$('#nlNote').textContent=`Closed your ${legLabel(m)} at $${cp} on ${shortD(cd)}: ${eur(pl(m)?.net)}. It’s now under Trades.`;return}
