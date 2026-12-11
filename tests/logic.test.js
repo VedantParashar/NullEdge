@@ -131,6 +131,14 @@ setTimeout(async()=>{const calls=[];let localUp=false;
   mcp={callTool:async()=>{throw {code:'tool_error',message:'This tool only runs right after you act in this Artifact — click into the Artifact'}}};srcDown={};let ge=null;try{await getHist(['ZZZ'],addDays(-5))}catch(e){ge=e}
   if(!gestureErr(ge)||!srcDown.local)throw new Error('gesture');
   let ns=null;try{await getHist(['ZZZ'],addDays(-5))}catch(e){ns=e}if(ns?.code!=='no_source'||!ns.message.includes('your computer: needed a fresh tap'))throw new Error('no-source message '+ns?.message);console.log('all sources out ->',ns.message);console.log('bot prefetch ok: calls started at click',started.join(','))},50);
+// your real exit: XTB AVGO 330 call, 0.03 contracts bought at 6.015, sold at 14.863 → +24.62 EUR at the broker
+{const fee0=S.cfg.fee;S.cfg.fee=0;const op=new Date('2026-12-10T17:11').getTime(),cl=new Date('2026-12-11T16:59').getTime();
+ const av={id:'avx',src:'me',ticker:'AVGX',S0:320,stake:+(0.03*100*6.015*0.9266).toFixed(2),fx:.9266,opened:'2026-12-10',openedAt:op,legs:[{kind:'call',side:1,K:330,exp:'2026-12-11',prem:6.015,iv:.4}]},
+   tw={id:'avx-tw',src:'spy',parent:'avx',ticker:'SPY',S0:600,stake:av.stake,fx:.9266,opened:'2026-12-10',openedAt:op,legs:[{kind:'stock',side:1,K:0,exp:'2026-12-11',prem:600,iv:0}]};
+ S.hist.AVGX=[{d:'2026-12-11',o:330,h:346,l:329,c:344.9}];S.hist.SPY=[...(S.hist.SPY||[]),{d:'2026-12-11',o:600,h:606,l:599,c:604}];S.trades.push(av,tw);
+ closeMine(av,14.863,cl);console.log('your exit',JSON.stringify(av.closed),'net',pl(av).net.toFixed(2),'twin closed',!!tw.closed);
+ if(!av.closed?.manual||av.closed.V!==14.863||Math.abs(pl(av).net-24.62)>.06||!tw.closed||sellForm(av)!=='')throw new Error('closeMine');
+ S.trades=S.trades.filter(x=>!x.id.startsWith('avx'));S.cfg.fee=fee0}
 // a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
 S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
   bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);

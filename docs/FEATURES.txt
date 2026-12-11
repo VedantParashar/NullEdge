@@ -38,6 +38,12 @@ also on iPhone through the Claude app)
     is not priced in US dollars
 - Contract size: shows how many real contracts your stake buys. US
   exchanges trade whole contracts only; some CFD brokers allow smaller.
+- Closing early: each open trade of yours has "Closed it at your broker?
+  Log your exit": type the close price per share (XTB's "Close price"),
+  date and time. Or drop the broker's screenshot of the closed position
+  on Log a trade: it is matched to your open trade (ticker, strike,
+  expiry) and closed at that price and time. A real fill pays no extra
+  slippage; the S&P twin and copies close at the same moment.
 - Logged late: a trade saved more than 2 hours after the price it uses is
   marked on its card, since it could have been picked with hindsight.
 
