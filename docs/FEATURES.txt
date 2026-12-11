@@ -56,6 +56,8 @@ also on iPhone through the Claude app)
   with their S&P twins and what-if copies. The Claude bots always count.
   Real-money trades carry a "Real money" mark, and the CSV export has an
   account column.
+  Each of your trade cards has an Account switch to move it between the
+  two (existing trades start as Practice).
 - Logged late: a trade saved more than 2 hours after the price it uses is
   marked on its card, since it could have been picked with hindsight.
 
