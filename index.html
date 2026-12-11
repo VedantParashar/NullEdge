@@ -93,6 +93,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 .fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;min-height:48px;padding:0 18px;border-radius:999px;font-size:15px;transition:opacity .15s,transform .15s}.fab.away{opacity:0;pointer-events:none;transform:translateY(8px)}
 .skel{display:block;border-radius:8px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:skel 1.2s ease-in-out infinite}
 @keyframes skel{to{background-position:-200% 0}}
+.acct{font-size:12px;font-weight:600;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;margin-left:8px;color:var(--ink);white-space:nowrap}
 </style>
 </head><body>
 <nav class="tabs" aria-label="Sections"><button data-tab="board">Board</button><button data-tab="trades">Trades</button><button data-tab="chart">Chart</button><button data-tab="news">News</button><button data-tab="more">More</button></nav>
@@ -108,7 +109,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
     <div class="row"><button id="wDone">Got it, hide this</button></div>
   </details>
   <div class="card hero">
-    <div><div class="k">You vs the S&amp;P 500, same money, after costs</div><div class="v" id="heroVal">–</div><div class="note" id="heroSub"></div><button class="ghost" id="shareB" hidden style="margin-top:12px">Save a share image</button></div>
+    <div><div class="row" id="acctView" role="group" aria-label="Which of your trades to count" hidden style="margin:0 0 10px"></div><div class="k">You vs the S&amp;P 500, same money, after costs</div><div class="v" id="heroVal">–</div><div class="note" id="heroSub"></div><button class="ghost" id="shareB" hidden style="margin-top:12px">Save a share image</button></div>
     <div class="side"><div>Your rank<b id="heroRank">–</b></div><div>In open trades<b id="heroOpen">–</b></div></div>
   </div>
   <div class="card">
@@ -137,6 +138,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <p class="note" id="nlNote">Type it, upload a broker screenshot, or fill it in. Nothing is saved until you check the preview.</p>
   <div id="form" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
     <div id="fWarn"></div>
+    <div class="row" role="group" aria-label="Account" id="fAcct" style="margin:0 0 10px"><button type="button" class="ghost" data-facct="practice">Practice</button><button type="button" class="ghost" data-facct="real">Real money</button></div>
     <div class="grid4">
       <div><label for="fT">Ticker</label><input id="fT" autocapitalize="characters"></div>
       <div><label for="fS">Stock price at entry</label><input id="fS" type="number" step="any" inputmode="decimal"></div>
@@ -333,6 +335,10 @@ let S=JSON.parse(JSON.stringify(blank));
 const CFG={rate:['USD interest rate, %/yr',.05],botBank:['Bot bankroll each, €',10],botMin:['Bot stake min, €',1],botMax:['Bot stake max, €',1],fx:['€ per $ (new trades)',.0001],spyDiv:['S&P dividend yield, %/yr',.1],slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
 const srcName=s=>s==='house'?`The house (~${S.cfg.margin}% margin)`:BUILT[s]?.[0]||S.rules.find(r=>'r:'+r.id===s)?.name||'Old rule';
 const px=t=>S.px[t]?.c;
+// your trades sit in an account (practice or real money); their S&P twins and what-if copies follow them; the bots' trades belong to no account
+const ACCT={practice:'Practice',real:'Real money'};
+const acctOf=t=>{if(t.src==='me')return t.acct==='real'?'real':'practice';if(!t.parent)return null;const p=S.trades.find(x=>x.id===t.parent);return p?.src==='me'?(p.acct==='real'?'real':'practice'):null};
+const inAcct=t=>{const v=S.acctView;if(!v||v==='all')return true;const a=acctOf(t);return a===null||a===v};
 // a draft in the trade form is priced from the price typed in, not the latest quote
 const nowPx=t=>t.closed||t.draft?null:px(t.ticker);
 const tOpen=t=>t.openedAt||nyAt(t.opened,570);
@@ -483,7 +489,7 @@ function runRules(){for(const r of S.rules){if(!r.on||r.trigger.type!=='daily_mo
     S.trades.push({id:uid(),src:'r:'+r.id,ticker:tk,S0:p.c,stake:r.stake||S.stake,fx:S.cfg.fx,opened:today(),openedAt:Date.now(),thesis:`Rule fired: ${tk} moved ${why}`,legs:ruleLegs(r,p.c,nextFri(addDays(7)),neutralVol(tk))})}}}
 
 /* ---------- render ---------- */
-function stats(){const m={},tw=new Map(S.trades.filter(k=>k.src==='spy'&&!k.void).map(k=>[k.parent,k])),xs={};for(const t of S.trades){if(t.void)continue;const s=m[t.src]??={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0};s.n++;const r=pl(t);if(!r)continue;
+function stats(){const m={},tw=new Map(S.trades.filter(k=>k.src==='spy'&&!k.void).map(k=>[k.parent,k])),xs={};for(const t of S.trades){if(t.void||!inAcct(t))continue;const s=m[t.src]??={n:0,closed:0,wins:0,real:0,open:0,stake:0,gw:0,gl:0};s.n++;const r=pl(t);if(!r)continue;
   s.stake+=t.stake;if(t.closed){s.closed++;s.real+=r.net;r.net>0?(s.wins++,s.gw+=r.net):s.gl-=r.net}else s.open+=r.net;
   const k=t.src!=='spy'&&tw.get(t.parent||t.id),b=k&&pl(k);if(b)(xs[t.src]??=[]).push((r.net-b.net)/t.stake*100)}
   for(const [src,x] of Object.entries(xs))Object.assign(m[src],edgeOf(x));if(m.spy)Object.assign(m.spy,{edge:0,en:m.spy.n,elo:0,ehi:0,sure:false});return m}
@@ -519,12 +525,14 @@ function render(){
   $('#headline').innerHTML=!lead?"Who's really winning?":S.metric==='edge'?(lv>0?`${esc(who)} ${lead==='me'?'lead':'leads'}, beating the S&amp;P by <span class="nowrap">${esc(pctS(lv))}</span> a trade`:`Nobody is beating the S&amp;P yet<span class="note nowrap" style="font-weight:500"> · best: ${esc(who)} ${esc(pctS(lv))}</span>`)
     :`${esc(who)} ${lead==='me'?'lead':'leads'} on ${esc(ml.toLowerCase())}: <span class="nowrap">${esc(fmt(lv))}</span>${spyV!=null?`<span class="note nowrap" style="font-weight:500"> · S&amp;P ${esc(fmt(spyV))}</span>`:''}`;
   $('#leagueSub').textContent=S.metric==='edge'?'Ranked by average return per trade above its S&P 500 twin: the same money put into the S&P on the same day. Fair across stake sizes.':'You, four Claude bots, the S&P 500 and your what-ifs, on the same paper money.';
-  {const x=st.me||Z,tot=x.real+x.open,mine=S.trades.filter(t=>t.src==='me'&&!t.void),tw=new Map(S.trades.filter(k=>k.src==='spy'&&!k.void).map(k=>[k.parent,k])),pairs=mine.map(t=>[pl(t),tw.get(t.id)&&pl(tw.get(t.id))]).filter(([a,b])=>a&&b),
+  {const x=st.me||Z,tot=x.real+x.open,mine=S.trades.filter(t=>t.src==='me'&&!t.void&&inAcct(t)),tw=new Map(S.trades.filter(k=>k.src==='spy'&&!k.void).map(k=>[k.parent,k])),pairs=mine.map(t=>[pl(t),tw.get(t.id)&&pl(tw.get(t.id))]).filter(([a,b])=>a&&b),
       mc=pairs.reduce((a,[r])=>a+r.net,0),bm=pairs.reduce((a,[,b])=>a+b.net,0),edge=mc-bm,op=mine.filter(t=>!t.closed&&!t.pending),contest=shown.filter(s=>s==='me'||s.startsWith('c:')||s==='dart'),myRank=contest.indexOf('me')+1;
     $('#heroVal').innerHTML=pairs.length?`<span class="${edge<0?'negc':edge>0?'pos':''}">${edge>=0?'Ahead':'Behind'} ${esc(eur(Math.abs(edge)).replace('+',''))}</span>`:'<span style="color:var(--mute)">No trades yet</span>';
     $('#heroSub').textContent=pairs.length?`Your trades ${eur(mc)} · the same money in the S&P 500 ${eur(bm)}${pairs.length<mine.length?` · ${pairs.length} of ${mine.length} trades have an S&P twin`:''}`:x.n?'Your trades have no S&P twin yet.':'Log your first trade below to join the league. The bots are already competing.';
     $('#heroRank').textContent=x.n&&myRank?`${myRank} of ${contest.length} · ${(METRIC[S.metric]||METRIC.edge)[0]}`:'–';
     $('#heroOpen').textContent=op.length?`€${op.reduce((a,t)=>a+t.stake,0).toFixed(2)} · ${op.length} trade${op.length===1?'':'s'}`:'Nothing open'}
+  {const has=S.trades.some(t=>t.src==='me'&&t.acct==='real'&&!t.void);if(!has)S.acctView='all';$('#acctView').hidden=!has;
+    $('#acctView').innerHTML=has?[['all','All'],['real',ACCT.real],['practice',ACCT.practice]].map(([k,l])=>`<button class="ghost" data-acctview="${k}" aria-pressed="${(S.acctView||'all')===k}">${l}</button>`).join(''):''}
   if(S.welcomed)$('#welcome').hidden=true;
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
@@ -650,7 +658,7 @@ function legLabel(t){const o=t.legs.filter(isOpt),$$=x=>'$'+(+x),cap=w=>w[0].toU
     if(a.kind!==b.kind&&a.side===b.side)return `${a.side<0?'Sold ':''}${a.K===b.K?'straddle '+$$(a.K):'strangle '+$$(Math.min(a.K,b.K))+'/'+$$(Math.max(a.K,b.K))}${ex}`.replace(/^s/,'S')}
   return `${o.length} option legs${ex}`}
 function card(t){const r=pl(t),k=whoOf(t),what=legLabel(t)+' · €'+(+t.stake).toFixed(2).replace(/\.00$/,'')+' in',sp=S.trades.find(x=>x.parent===t.id&&x.src==='spy'),spr=sp&&pl(sp),reason=t.thesis?t.thesis.split(/(?<=[.!?])\s/)[0]:'';
-  return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}</div>
+  return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}${t.src==='me'&&t.acct==='real'?'<span class="acct">Real money</span>':''}</div>
   <div class="t2">${esc(what)} · ${t.pending?'waiting for the market to open':t.closed?'closed':'open'}${t.void?' · voided':''}${t.needsClose?' · needs expiry close':''}</div></div>
   <div class="pl ${r?.net<0?'negc':'pos'}">${r?eur(r.net):'—'}<div class="t2">${r?pctS(r.net/t.stake*100):t.pending?'pending':'needs price'}</div></div></summary>
   <div class="body">${t.voidWhy?`<p class="warn">${esc(t.voidWhy)}</p>`:''}${reason?`<blockquote class="why">${esc(t.src==='me'?'Your reason':srcName(t.src)+'’s reason')}: “${esc(reason)}”</blockquote>`:''}
@@ -659,9 +667,9 @@ function card(t){const r=pl(t),k=whoOf(t),what=legLabel(t)+' · €'+(+t.stake).
 function renderHistory(){const tv=S.tv,keys=Object.keys(WHO);
   $('#tWho').innerHTML=keys.map(k=>`<button class="ghost who" data-who="${k}" aria-pressed="${tv.who.includes(k)}"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}</button>`).join('');
   $('#tStat').innerHTML=[['open','Open'],['closed','Closed'],['all','All']].map(([k,l])=>`<button data-stat="${k}" aria-pressed="${tv.stat===k}">${l}</button>`).join('');
-  const list=S.trades.filter(t=>tv.who.includes(whoOf(t))&&(tv.stat==='all'||(tv.stat==='open')===!t.closed));
+  const list=S.trades.filter(t=>inAcct(t)&&tv.who.includes(whoOf(t))&&(tv.stat==='all'||(tv.stat==='open')===!t.closed));
   // one compact line per trader; the league on the Board has the full picture
-  const stt=stats();$('#tSum').innerHTML=tv.who.filter(k=>k!=='copies').map(k=>{const ts=S.trades.filter(t=>whoOf(t)===k&&!t.void),tot=ts.map(pl).filter(Boolean).reduce((a,r)=>a+r.net,0),op=ts.filter(t=>!t.closed).length,x=k==='other'?null:stt[k];
+  const stt=stats();$('#tSum').innerHTML=tv.who.filter(k=>k!=='copies').map(k=>{const ts=S.trades.filter(t=>whoOf(t)===k&&!t.void&&inAcct(t)),tot=ts.map(pl).filter(Boolean).reduce((a,r)=>a+r.net,0),op=ts.filter(t=>!t.closed).length,x=k==='other'?null:stt[k];
     return `<div class="srow"><span class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(WHO[k][0])}</span><b class="${tot<0?'negc':tot>0?'pos':''}">${esc(eur(tot))}</b><span class="note">${ts.length} trade${ts.length===1?'':'s'}${op?` · ${op} open`:''}${x?.en?` · vs S&P ${esc(pctS(x.edge))}/trade`:''}</span></div>`}).join('');
   const by={};for(const t of list.slice().sort((a,b)=>b.opened.localeCompare(a.opened)||tOpen(b)-tOpen(a)))(by[t.opened]??=[]).push(t);
   $('#trades').innerHTML=Object.entries(by).map(([d,ts])=>`<div class="day">${esc(new Date(d+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}))}</div>${ts.map(card).join('')}`).join('')||'<p class="note">No trades match. Log one on the Board, run the Claude investors, or change the filters above.</p>'}
@@ -761,7 +769,7 @@ function markAt(t,d){if(t.pending||d<t.opened)return 0;if((t.closed&&d>=t.closed
   const row=(S.hist[t.ticker]||[]).filter(h=>h.d<=d).at(-1);if(!row)return 0;const at=expAt(d),u=units(t),fx=fxOf(t);
   return fx*u*(valAt(t,row.c,at)-net(t))-fx*u*t.legs.filter(l=>l.est&&isOpt(l)).reduce((a,l)=>a+l.prem,0)*S.cfg.slip/100}
 function drawEq(){const svg=$('#eq'),sel=S.eq.filter(k=>EQ.includes(k)),legend=last=>{$('#eqLegend').innerHTML=EQ.map(k=>`<button class="ghost who" data-eq="${k}" aria-pressed="${sel.includes(k)}"><span class="dot" style="background:${WHO[k][1]}"></span>${WHO[k][0]}${last&&last[k]!=null?` <span class="${last[k]<0?'negc':last[k]>0?'pos':''}" style="font-weight:600">${esc(eur(last[k]))}</span>`:''}</button>`).join('')};legend();
-  const tr=S.trades.filter(t=>!t.void&&!t.pending&&sel.includes(t.src));if(!tr.length){svg.innerHTML='';$('#eqNote').textContent='No trades yet for the traders picked.';return}
+  const tr=S.trades.filter(t=>!t.void&&!t.pending&&sel.includes(t.src)&&inAcct(t));if(!tr.length){svg.innerHTML='';$('#eqNote').textContent='No trades yet for the traders picked.';return}
   const start=tr.map(t=>t.opened).sort()[0],days=[...new Set([...Object.values(S.hist).flat().map(h=>h.d),today()].filter(d=>d>=start))].sort();
   const series=sel.map(k=>({k,col:WHO[k][1],v:days.map(d=>tr.filter(t=>t.src===k).reduce((a,t)=>a+markAt(t,d),0))}));
   if(sel.length===1){const ids=new Set(tr.map(t=>t.id)),bm=S.trades.filter(x=>x.src==='spy'&&ids.has(x.parent)&&!x.void&&!x.pending);series.push({k:'spy',col:'var(--mute)',dash:1,v:days.map(d=>bm.reduce((a,t)=>a+markAt(t,d),0))})}
@@ -820,12 +828,15 @@ function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])],ftk=$('#fT
   <b>${esc(risk)}</b>${esc(beText(t))} ${esc(oddsText(t))}${payoffSVG(t)}<span class="note">${!d.L.some(isOpt)?`Your €${d.stake} at ${d.fx} €/$ buys ${(u).toFixed(3)} shares.`:n>0?`1 real contract = 100 shares = $${(n*100).toFixed(0)}. Your €${d.stake} at ${d.fx} €/$ = $${(d.stake/d.fx).toFixed(2)} = ${(u/100).toFixed(3)} contracts${u<100?'. US exchanges trade whole contracts only; some CFD brokers allow smaller sizes':''}.`:`Collects ${(-n).toFixed(2)} per share; €${d.stake} is treated as margin.`}${d.od<today()?` Opened ${d.od}: volatility is backed out at that date.`:''}</span>`}
 $('#form').addEventListener('input',e=>{const lg=e.target.closest('.leg');if(lg){const i=+lg.dataset.i,k=e.target.dataset.k;if(k)legs[i][k]=k==='side'?+e.target.value:['K','prem','vol'].includes(k)?(e.target.value===''?null:+e.target.value):e.target.value}preview()});
 $('#legs').addEventListener('click',e=>{if(e.target.dataset.rm!=null){legs.splice(+e.target.dataset.rm,1);drawLegs()}});
-function openForm(d,warn=[]){window.parseWarn=warn;$('#form').hidden=false;$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';$('#fD').value=d.od||today();$('#fFx').value=d.fx||S.cfg.fx;
+let fAcct='practice';const drawAcct=()=>{for(const b of document.querySelectorAll('[data-facct]'))b.setAttribute('aria-pressed',b.dataset.facct===fAcct)};
+function openForm(d,warn=[]){window.parseWarn=warn;$('#form').hidden=false;fAcct=d.acct||S.lastAcct||'practice';drawAcct();$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';$('#fD').value=d.od||today();$('#fFx').value=d.fx||S.cfg.fx;
   legs=d.legs?.length?d.legs:[{kind:'call',side:1,exp:nextFri(addDays(7))}];drawLegs();$('#form').scrollIntoView({block:'nearest'})}
 $('#addLeg').onclick=()=>{legs.push({kind:'put',side:1,exp:legs[0]?.exp||nextFri(addDays(7))});drawLegs()};
-$('#manual').onclick=()=>openForm({});$('#cancel').onclick=()=>$('#form').hidden=true;
+$('#manual').onclick=()=>openForm({});
+document.addEventListener('click',e=>{const f=e.target.closest('[data-facct]');if(f){fAcct=f.dataset.facct;drawAcct();return}
+  const v=e.target.closest('[data-acctview]');if(v){S.acctView=v.dataset.acctview;render();save()}});$('#cancel').onclick=()=>$('#form').hidden=true;
 $('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.length){$('#fSum').textContent='Fill in ticker, stock price, stake and at least one leg.';return}
-  const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,fx:d.fx,opened:d.od,openedAt:d.at,thesis:$('#fTh').value.trim(),legs:d.L,loggedAt:Date.now()};
+  const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,fx:d.fx,opened:d.od,openedAt:d.at,thesis:$('#fTh').value.trim(),legs:d.L,loggedAt:Date.now(),...($('#fSrc').value==='me'?{acct:fAcct}:{})};if(t.acct)S.lastAcct=t.acct;
   S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));if(!S.watch.includes(d.tk))S.watch.push(d.tk);
   if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
 
@@ -937,7 +948,7 @@ $('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   let img=f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
     c.getContext('2d').drawImage(bm,0,0,c.width,c.height);img=await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){}
   const j=await ask($('#shot'),`This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history. Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
-{"ticker":"TSLA","underlying":number|null,"stake":number|null,"openDate":"YYYY-MM-DD"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM"}|null,"warnings":[string]}
+{"ticker":"TSLA","underlying":number|null,"stake":number|null,"openDate":"YYYY-MM-DD"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM"}|null,"account":"demo"|"real"|null,"warnings":[string]}
 Read carefully:
 - Position screens usually don't show the stock price: then underlying is null. That is normal, not a warning.
 - If the product is not a US-listed option on 100 shares (a warrant, knock-out, turbo, certificate, CFD or other European product, often priced in EUR with a ratio such as 0.1), say so as the FIRST warning, e.g. "This is a knock-out certificate, not a US option: NullEdge values it as a standard option, so the numbers may not match your broker."
@@ -948,6 +959,7 @@ Read carefully:
 - If a break-even is shown and no per-share premium: a long put's premium = strike − break-even; a long call's = break-even − strike. Say in warnings that you derived it.
 - The selected Put/Call tab and Buy/Sell button decide kind and side. Ignore marketing figures like "Max profit".
 - Expiry like "11 December 2026 (7 days)" → "2026-12-11".
+- account = "demo" if the screen says DEMO, Demo account or paper/virtual trading; "real" if it clearly says Real/Live account; otherwise null.
 - A CLOSED position or history entry shows a "Close price" and "Close time": set closed = {price: close price per share, date and time of the close as shown}. Otherwise closed = null. "Open price" stays the premium.
 - warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:[img]});
   if(!j)return;const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
@@ -963,7 +975,7 @@ Read carefully:
     const h=(S.hist[tk]||[]).find(x=>x.d===od);if(h){S0=h.c;extra.push(`Stock price ${S0} = ${tk} close on ${od} (not on screen).`)}
     else if(px(tk)){S0=px(tk);extra.push(`Stock price at entry not on screen; using latest ${S0}. Correct it if you know the entry price.`)}
     else extra.push('Stock price at entry not on screen: type it in.')}
-  openForm({ticker:tk,S0,stake:num(j.stake),od,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
+  openForm({ticker:tk,S0,stake:num(j.stake),od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
     legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
     ['Read from a screenshot: check the fields before saving.',...extra,...(Array.isArray(j.warnings)?j.warnings:[]).slice(0,3).map(String)])};
 let draftRule=null;
@@ -1196,8 +1208,8 @@ $('#shareB').onclick=()=>{const b=$('#shareB');shareCanvas().toBlob(blob=>dl.sav
   e=>{b.textContent=e.code==='declined'?'Save a share image':e.code==='host_unavailable'?'Open in a browser to save images':'Saving images is unavailable here'}),'image/png')};
 // closed, non-voided trades for a spreadsheet: one row each, attribution in €
 function csv(){const q=v=>{const x=String(v??'');return /[",\n]/.test(x)?'"'+x.replace(/"/g,'""')+'"':x};
-  const head=['strategy','ticker','legs','opened','closed','hold_days','stock_entry','stock_exit','stake_eur','net_pnl_eur','return_pct','from_price_eur','from_time_eur','from_vol_eur','costs_eur','exit_reason','post_mortem','thesis'];
-  const rows=S.trades.filter(t=>t.closed&&!t.void).map(t=>{const r=pl(t),a=attrib(t)||{};return [srcName(t.src),t.ticker,t.legs.map(l=>l.kind==='cash'?'cash':`${l.side>0?'long':'short'} ${l.kind==='stock'?'shares':l.K+' '+l.kind+' '+l.exp+' @'+l.prem}`).join(' + '),
+  const head=['strategy','account','ticker','legs','opened','closed','hold_days','stock_entry','stock_exit','stake_eur','net_pnl_eur','return_pct','from_price_eur','from_time_eur','from_vol_eur','costs_eur','exit_reason','post_mortem','thesis'];
+  const rows=S.trades.filter(t=>t.closed&&!t.void).map(t=>{const r=pl(t),a=attrib(t)||{};return [srcName(t.src),ACCT[acctOf(t)]||'',t.ticker,t.legs.map(l=>l.kind==='cash'?'cash':`${l.side>0?'long':'short'} ${l.kind==='stock'?'shares':l.K+' '+l.kind+' '+l.exp+' @'+l.prem}`).join(' + '),
     t.opened,t.closed.date,((t.closed.at-tOpen(t))/864e5).toFixed(1),t.S0,t.closed.S??'',t.stake,r?.net.toFixed(2),r?(r.net/t.stake*100).toFixed(1):'',a.p?.toFixed(2)??'',a.t?.toFixed(2)??'',a.v?.toFixed(2)??'',r?.costs?.toFixed(2)??'',t.closed.why||'',t.tag||'',t.thesis||'']});
   return [head,...rows].map(r=>r.map(q).join(',')).join('\n')}
 $('#copyC').onclick=()=>navigator.clipboard.writeText(csv()).then(()=>$('#copyC').textContent='Copied ✓',()=>{$('#json').value=csv();$('#importNote').textContent='Copy was blocked; the CSV is in the box above. Select it all and copy (don\u2019t import it).'});

@@ -49,6 +49,13 @@ also on iPhone through the Claude app)
   copies are reopened and closed at your real exit. With one option leg,
   the stock price at the moment of the sale is read from the option
   price you got, since there are no intraday prices.
+- Accounts: each of your trades is Practice or Real money (a toggle in
+  the trade form; a screenshot marked DEMO picks Practice). Once you have
+  a real-money trade, the Board shows All / Real money / Practice: the
+  hero, the league, Trades and the chart then count only those trades,
+  with their S&P twins and what-if copies. The Claude bots always count.
+  Real-money trades carry a "Real money" mark, and the CSV export has an
+  account column.
 - Logged late: a trade saved more than 2 hours after the price it uses is
   marked on its card, since it could have been picked with hindsight.
 

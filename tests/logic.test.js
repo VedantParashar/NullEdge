@@ -145,6 +145,12 @@ setTimeout(async()=>{const calls=[];let localUp=false;
  console.log('corrected',av2.closed.V,pl(av2).net.toFixed(2),'twin',tw2.closed.why,'stops kept',st2.closed.why,'hold',ho2.closed.why);
  if(av2.closed.V!==14.863||av2.closed.auto||tw2.closed.auto||tw2.closed.at!==cl||st2.closed.why!=='stop'||ho2.closed.at!==cl)throw new Error('correct expiry exit');
  S.trades=S.trades.filter(x=>!x.id.startsWith('avx')&&!x.id.startsWith('avy'));S.cfg.fee=fee0}
+// accounts: the Real money view counts only your real trades and their twins and copies; the bots always count
+{const mk=(id,acct)=>({id,src:'me',acct,ticker:'ACX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]});
+ S.px.ACX={c:110,prev:100,d:today()};const r1=mk('ac1','real'),p1=mk('ac2'),c1={...p1,id:'ac2c',src:'hold',parent:'ac2'},b1={...p1,id:'ac3',src:'c:opus'};S.trades.push(r1,p1,c1,b1);
+ const n=v=>{S.acctView=v;const st=stats();return [st.me?.n||0,st.hold?.n||0,st['c:opus']?.n||0].join('/')};const all=n('all'),real=n('real'),prac=n('practice');S.acctView='all';
+ console.log('accounts me/hold/opus  all',all,'real',real,'practice',prac);const A=all.split('/').map(Number),R=real.split('/').map(Number),P=prac.split('/').map(Number);if(R[0]!==1||P[0]!==A[0]-1||R[1]!==0||P[1]!==A[1]||R[2]!==A[2]||P[2]!==A[2]||acctOf(c1)!=='practice'||acctOf(b1)!==null)throw new Error('accounts');
+ S.trades=S.trades.filter(x=>!x.id.startsWith('ac'))}
 // a bot's cash: bankroll + realised P&L - stakes tied up in open trades; voided trades don't count
 S.cfg.botBank=500;const bo={id:'bo',src:'c:test',ticker:'ODX',S0:100,stake:120,fx:1,opened:today(),legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]},
   bc={...bo,id:'bc',stake:50,closed:{date:today(),at:Date.now(),S:110,V:110}},bv={...bo,id:'bv',stake:300,void:true};S.trades.push(bo,bc,bv);
