@@ -166,6 +166,11 @@ setTimeout(async()=>{const sent=[];S.alpOk=true;
   // a buy never sent before the bot sold is dropped, not sent late
   const b2={...bt,id:'alp3',alp:{buy:{cid:'ne-alp3-b',usd:50,st:'queued'}},closed:{...bt.closed}};S.trades.push(b2);alpQueue();if(b2.alp.buy.st!=='dropped'||alpTodo().length)throw new Error('alp drop');
   S.trades=S.trades.filter(x=>!x.id.startsWith('alp'));S.alpOk=false},80);
+// minute candles: the latest session only for 1m, times shifted to the device's timezone
+setTimeout(async()=>{const calls=[];mcp={callTool:async(sv,tool,a)=>{calls.push(tool+':'+a.timeframe);return {structuredContent:{bars:{NVDA:[{t:'2026-12-10T20:59:00Z',o:1,h:1,l:1,c:1},{t:'2026-12-11T14:30:00Z',o:125,h:126,l:124,c:125.5},{t:'2026-12-11T14:31:00Z',o:125.5,h:127,l:125,c:126.8}]}}}}};
+  chRange='m1';const r1=await chBars('NVDA','m1'),r5=await chBars('NVDA','m5');chRange=3;
+  const exp=Date.parse('2026-12-11T14:30:00Z')/1e3-new Date(Date.parse('2026-12-11T14:30:00Z')).getTimezoneOffset()*60;
+  console.log('minute candles',calls.join(','),r1.length,r5.length);if(r1.length!==2||r5.length!==3||r1[0].d!==exp||r1[1].c!==126.8||calls[0]!=='bars:1Min'||calls[1]!=='bars:5Min')throw new Error('chBars '+JSON.stringify(r1))},90);
 // accounts: the Real money view counts only your real trades and their twins and copies; the bots always count
 {const mk=(id,acct)=>({id,src:'me',acct,ticker:'ACX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]});
  S.px.ACX={c:110,prev:100,d:today()};const r1=mk('ac1','real'),p1=mk('ac2'),c1={...p1,id:'ac2c',src:'hold',parent:'ac2'},b1={...p1,id:'ac3',src:'c:opus'};S.trades.push(r1,p1,c1,b1);

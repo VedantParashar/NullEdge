@@ -172,7 +172,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <h2>Chart</h2>
   <div class="row"><input id="chTk" list="chList" placeholder="Ticker, e.g. NVDA" autocapitalize="characters" style="flex:1;min-width:0;text-transform:uppercase" aria-label="Ticker"><datalist id="chList"></datalist><button id="chGo">Load</button></div>
   <div id="chOwn">
-    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><div class="seg" id="chRange" role="group" aria-label="Range"><button data-chr="3" aria-pressed="true">3M</button><button data-chr="6" aria-pressed="false">6M</button><button data-chr="12" aria-pressed="false">1Y</button></div>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><div class="seg" id="chRange" role="group" aria-label="Range"><button data-chr="m1" aria-pressed="false">1m</button><button data-chr="m5" aria-pressed="false">5m</button><button data-chr="3" aria-pressed="true">3M</button><button data-chr="6" aria-pressed="false">6M</button><button data-chr="12" aria-pressed="false">1Y</button></div>
       <button class="ghost" data-chind="sma20" aria-pressed="false">SMA 20</button><button class="ghost" data-chind="sma50" aria-pressed="false">SMA 50</button><button class="ghost" data-chind="trades" aria-pressed="true">Trades</button></div>
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap" role="group" aria-label="Drawing tools"><button class="ghost" data-chtool="trend" aria-pressed="false">Trend line</button><button class="ghost" data-chtool="h" aria-pressed="false">Horizontal</button><button class="ghost" data-chtool="fib" aria-pressed="false">Fib</button><button class="ghost" id="chUndo">Undo</button><button class="ghost" id="chClear">Clear</button></div>
     <p class="note" id="chHint" aria-live="polite">Pick a tool, then tap the chart on a candle.</p>
@@ -184,7 +184,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 <section class="band" data-view="more"><div class="wrap"><div class="card">
   <h2>Prices</h2>
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh prices</button></div>
-  <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Your computer (free)</option><option value="both">Your computer, then Bigdata.com</option><option value="bigdata">Bigdata.com only</option></select></div>
+  <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Alpaca, then Yahoo and Nasdaq (your computer, free)</option><option value="both">Your computer, then Bigdata.com</option><option value="bigdata">Bigdata.com only</option></select></div>
   <p class="note" style="margin-top:4px">"Your computer" is the free NullEdge data server, which runs in the Claude desktop app; with Alpaca paper keys it takes prices from Alpaca first, then Yahoo and Nasdaq. Bigdata.com uses credits, so it is off unless you pick it. <a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">How to set it up</a>.</p>
   <div class="watch" id="watch"></div>
   <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your data source. × removes a ticker and its prices; tickers in open trades stay.</p>
@@ -710,11 +710,18 @@ let chKeep=false,CH=null,chS=null,chTk='',chRange=3,chTool='',chPick=null,chInd=
 // the page's colours are light-dark() values the chart library can't read, so mirror them here
 function chColors(){return {ink:'#E6E9EF',mute:'#8A93A6',line:'#1E2433'}}
 function chMake(){if(CH||typeof LightweightCharts==='undefined')return;const c=chColors();
-  CH=LightweightCharts.createChart($('#lwc'),{autoSize:true,layout:{background:{color:'transparent'},textColor:c.mute,fontFamily:'Inter,-apple-system,BlinkMacSystemFont,sans-serif'},grid:{vertLines:{color:c.line},horzLines:{color:c.line}},rightPriceScale:{borderColor:c.line},timeScale:{borderColor:c.line},crosshair:{mode:0}});
+  CH=LightweightCharts.createChart($('#lwc'),{autoSize:true,layout:{background:{color:'transparent'},textColor:c.mute,fontFamily:'Inter,-apple-system,BlinkMacSystemFont,sans-serif'},grid:{vertLines:{color:c.line},horzLines:{color:c.line}},rightPriceScale:{borderColor:c.line},timeScale:{borderColor:c.line,timeVisible:true,secondsVisible:false},crosshair:{mode:0}});
   chS=CH.addCandlestickSeries({upColor:'#10B981',downColor:'#EF4444',borderVisible:false,wickUpColor:'#10B981',wickDownColor:'#EF4444'});
   CH.subscribeClick(chClick)}
 // daily candles: 3M from saved history if it has highs/lows, longer ranges fetched in 90-day pieces and kept in memory only
-async function chLoad(tk,months){const key=tk+'|'+months;if(chData[key]&&Date.now()-chData[key].at<5*6e4)return chData[key].rows;
+// intraday: Alpaca minute candles through your computer's server, fetched at the tap (tap again to update); times shown in your timezone
+const chIntra=()=>typeof chRange==='string',locSec=iso=>{const ms=Date.parse(iso);return ms/1e3-new Date(ms).getTimezoneOffset()*60};
+async function chBars(tk,tf){if(!mcp)throw {message:'market data is not connected'};
+  const r=await mcp.callTool(LX,'bars',{tickers:[tk],timeframe:tf==='m1'?'1Min':'5Min',from:addDays(tf==='m1'?-4:-7)});if(r?.isError)throw {message:txtOf(r)};
+  let b=(pj(r)?.bars?.[tk]||[]).filter(x=>x.c>0);if(tf==='m1'&&b.length){const ny=x=>new Date(Date.parse(x.t)-5*36e5).toISOString().slice(0,10),last=ny(b.at(-1));b=b.filter(x=>ny(x)===last)}
+  return b.map(x=>({d:locSec(x.t),o:x.o,h:x.h,l:x.l,c:x.c}))}
+async function chLoad(tk,months){const key=tk+'|'+months;if(chData[key]&&Date.now()-chData[key].at<(chIntra()?3e4:5*6e4))return chData[key].rows;
+  if(typeof months==='string'){const rows=await chBars(tk,months);chData[key]={at:Date.now(),rows};return rows}
   const h=S.hist[tk];if(months===3&&h?.length>20&&h.every(r=>r.h!=null)&&S.px[tk]?.at&&Date.now()-S.px[tk].at<5*6e4)return h;
   if(!mcp)throw {message:'market data is not connected'};srcDown={};
   const r=(await getHist([tk],addDays(-months*30)))[tk]||[];if(foreign(tk,r))throw {message:badMsg(tk)};if(!r.length)throw {message:'no US price data found for '+tk};
@@ -727,32 +734,35 @@ function chDraw(rows){chMake();if(!CH)return;for(const x of chExtra)x.kind==='s'
   const line=(data,color,width=2,style=0)=>{const o=CH.addLineSeries({color,lineWidth:width,lineStyle:style,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});o.setData(data);chExtra.push({kind:'s',o})};
   const pl=(price,color,title,style=2)=>chExtra.push({kind:'p',o:chS.createPriceLine({price,color,lineWidth:1,lineStyle:style,axisLabelVisible:true,title})});
   if(chInd.sma20)line(sma(rows,20),'#60A5FA',1);if(chInd.sma50)line(sma(rows,50),'#FBBF24',1);
-  const days=rows.map(r=>r.d),snap=d=>days.find(x=>x>=d),mk=[];
-  if(chInd.trades&&days.length)for(const t of S.trades){if(t.ticker!==chTk||t.void||t.pending||!(t.src==='me'||t.src.startsWith('c:')))continue;const w0=WHO[t.src]||['?','#888'],w=[w0[0],w0[1].startsWith('var(')?chColors().ink:w0[1]],a=snap(t.opened);
-    if(a)mk.push({time:a,position:'belowBar',color:w[1],shape:'arrowUp',text:w[0]});if(t.closed){const b=snap(t.closed.date);if(b)mk.push({time:b,position:'aboveBar',color:w[1],shape:'arrowDown',text:w[0]+' exit'})}
+  const days=rows.map(r=>r.d),snap=d=>days.find(x=>x>=d),mk=[],it=chIntra(),when=(d,at)=>it?(at?at/1e3-new Date(at).getTimezoneOffset()*60:null):d;
+  if(chInd.trades&&days.length)for(const t of S.trades){if(t.ticker!==chTk||t.void||t.pending||!(t.src==='me'||t.src.startsWith('c:')))continue;const w0=WHO[t.src]||['?','#888'],w=[w0[0],w0[1].startsWith('var(')?chColors().ink:w0[1]],a=snap(when(t.opened,tOpen(t)));
+    if(a)mk.push({time:a,position:'belowBar',color:w[1],shape:'arrowUp',text:w[0]});if(t.closed){const b=snap(when(t.closed.date,t.closed.at));if(b)mk.push({time:b,position:'aboveBar',color:w[1],shape:'arrowDown',text:w[0]+' exit'})}
     else for(const l of t.legs)if(isOpt(l))pl(l.K,w[1],`${w[0]} ${l.K} ${l.kind}`)}
   chS.setMarkers(mk.sort((x,y)=>x.time<y.time?-1:1));
   for(const d of S.draw[chTk]||[]){if(d.k==='h')pl(d.p,'#CBD5E1','',0);
+    else if(it)continue;
     else if(d.k==='t'&&d.a.t!==d.b.t)line([{time:d.a.t,value:d.a.p},{time:d.b.t,value:d.b.p}].sort((x,y)=>x.time<y.time?-1:1),'#CBD5E1',2);
     else if(d.k==='f')for(const f of [0,.236,.382,.5,.618,.786,1])pl(d.b.p+(d.a.p-d.b.p)*f,'#5A6478',(f*100).toFixed(1)+'%',f%1?2:0)}
   if(!chKeep){CH.timeScale().fitContent()}}
 function chClick(p){if(!chTool||!p.point)return;const price=chS.coordinateToPrice(p.point.y),t=typeof p.time==='string'?p.time:p.time&&`${p.time.year}-${String(p.time.month).padStart(2,'0')}-${String(p.time.day).padStart(2,'0')}`;
   if(price==null)return;const pt={t,p:+price.toFixed(2)},list=(S.draw[chTk]??=[]);
   if(chTool==='h'){list.push({k:'h',p:pt.p});chDone('Horizontal line at $'+pt.p+'.')}
+  else if(chIntra()){$('#chHint').textContent='Trend lines and Fib levels work on daily candles (3M, 6M, 1Y).'}
   else if(!t){$('#chHint').textContent='Tap on a candle, not the empty space on the right.'}
   else if(!chPick){chPick=pt;$('#chHint').textContent='Now tap the second point.'}
   else{list.push(chTool==='trend'?{k:'t',a:chPick,b:pt}:{k:'f',a:chPick,b:pt});chDone(chTool==='trend'?'Trend line drawn.':'Fib levels drawn from $'+chPick.p+' to $'+pt.p+'.')}}
 function chDone(msg){chPick=null;chTool='';$('#chHint').textContent=msg+' Pick a tool to draw again.';chTools();chKeep=true;chRefresh(false);save()}
-function chTools(){document.querySelectorAll('[data-chtool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.chtool===chTool));document.querySelectorAll('[data-chr]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.chr===chRange));
+function chTools(){document.querySelectorAll('[data-chtool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.chtool===chTool));document.querySelectorAll('[data-chr]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.chr===String(chRange)));
   document.querySelectorAll('[data-chind]').forEach(b=>b.setAttribute('aria-pressed',chInd[b.dataset.chind]));}
 async function chRefresh(net=true){if(!chTk)return;const note=$('#chNote');
   if(typeof LightweightCharts==='undefined'){note.textContent='The chart library did not load.';return}
   try{if(net){note.textContent='Loading '+chTk+'…';$('#lwc').classList.add('skel')}const rows=net?await chLoad(chTk,chRange):(chData[chTk+'|'+chRange]?.rows||S.hist[chTk]||[]);
     $('#lwc').classList.remove('skel');if(!rows.length){note.textContent='No price data for '+chTk+'. Check the ticker, or tap Refresh in More.';return}chDraw(rows);const last=rows.at(-1),fresh=S.px[chTk]?.at;
+    if(chIntra()){note.textContent=`${S.names[chTk]||chTk} · ${chRange==='m1'?'1-minute candles, latest session':'5-minute candles, last few days'} · last $${last.c} · from Alpaca (one exchange, so prices can differ from the full market by cents). Times in your timezone. Tap ${chRange==='m1'?'1m':'5m'} again to update. Chart by TradingView Lightweight Charts.`;return}
     note.textContent=`${S.names[chTk]||chTk} · daily candles · last $${last.c} (${last.d})${fresh?' · updated '+new Date(fresh).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}${marketOpen()?' · updates every minute while this tab is open':' · market closed'}. Chart by TradingView Lightweight Charts.`}
-  catch(e){$('#lwc').classList.remove('skel');const h=S.hist[chTk];if(h?.length){chDraw(h);note.textContent=`Live prices unavailable (${e.message||e.code}), showing saved daily prices to ${h.at(-1).d}.`}else note.textContent='Could not load '+chTk+': '+(e.message||e.code)}}
+  catch(e){$('#lwc').classList.remove('skel');if(chIntra()){note.textContent=`Minute candles need Alpaca keys in the NullEdge data server on your computer (${String(e.message||e.code||mcpMsg(e)).slice(0,120)}).`;return}const h=S.hist[chTk];if(h?.length){chDraw(h);note.textContent=`Live prices unavailable (${e.message||e.code}), showing saved daily prices to ${h.at(-1).d}.`}else note.textContent='Could not load '+chTk+': '+(e.message||e.code)}}
 // "live": while this tab is open in market hours, refetch the last few days each minute so today's candle moves
-function chLive(){clearInterval(chTimer);chTimer=setInterval(async()=>{if(document.hidden||$('[data-view=chart]').hidden||!marketOpen()||!chTk)return;
+function chLive(){clearInterval(chTimer);chTimer=setInterval(async()=>{if(document.hidden||$('[data-view=chart]').hidden||!marketOpen()||!chTk||chIntra())return;
   try{const r=(await getHist([chTk],addDays(-5)))[chTk]||[];if(foreign(chTk,r))return;const key=chTk+'|'+chRange,rows=chData[key]?.rows||S.hist[chTk];
     if(!rows||!r.length)return;for(const x of r){const i=rows.findIndex(y=>y.d===x.d);i<0?rows.push(x):rows[i]=x}rows.sort((a,b)=>a.d<b.d?-1:1);S.px[chTk]={c:r.at(-1).c,prev:r.at(-2)?.c,d:r.at(-1).d,at:Date.now()};chKeep=true;chRefresh(false)}catch(e){}},6e4)}
 function chartShow(){const held=[...new Set(S.trades.filter(t=>!t.closed&&!t.void&&t.src!=='spy').map(t=>t.ticker))];$('#chList').innerHTML=[...new Set([...held,...S.watch])].map(t=>`<option value="${esc(t)}">`).join('');
@@ -763,7 +773,7 @@ $('#chUndo').onclick=()=>{(S.draw[chTk]||[]).pop();chKeep=true;chRefresh(false);
 $('#chClear').onclick=()=>{S.draw[chTk]=[];chKeep=true;chRefresh(false);save()};
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-chtool],[data-chr],[data-chind]');if(!b)return;const d=b.dataset;
   if(d.chtool){chTool=chTool===d.chtool?'':d.chtool;chPick=null;$('#chHint').textContent=chTool?(chTool==='h'?'Tap the chart at the price you want.':'Tap the first point on a candle.'):'Pick a tool, then tap the chart on a candle.';chTools();return}
-  if(d.chr){chRange=+d.chr;chKeep=false}if(d.chind){chInd[d.chind]=!chInd[d.chind];chKeep=true}chTools();chRefresh(!!d.chr)});
+  if(d.chr){chRange=/^m/.test(d.chr)?d.chr:+d.chr;chKeep=false;if(chRange===d.chr&&chTool&&chTool!=='h'){chTool='';chPick=null}}if(d.chind){chInd[d.chind]=!chInd[d.chind];chKeep=true}chTools();chRefresh(!!d.chr)});
 /* ---------- portfolio over time ---------- */
 const EQ=['me','c:opus','c:opus7','c:sonnet','c:haiku'];
 function markAt(t,d){if(t.pending||d<t.opened)return 0;if((t.closed&&d>=t.closed.date)||d>=today())return pl(t)?.net??0;
@@ -1092,7 +1102,7 @@ function alpSync(a){if(!a?.account)return;S.alpOk=true;S.alpAcct={equity:+a.acco
 const alpChip=t=>{const b=t.alp.buy,s=t.alp.sell;return s?.st==='filled'?`Alpaca sold $${s.px.toFixed(2)}`:s?.st==='failed'?'Alpaca sale failed':s?'Alpaca selling':b.st==='filled'?`Alpaca $${b.px.toFixed(2)}`:({queued:'Alpaca: to send',sent:'Alpaca: sent',failed:'Alpaca failed',dropped:'Alpaca: not sent'})[b.st]||'Alpaca '+b.st};
 const alpTip=t=>{const b=t.alp.buy,s=t.alp.sell;return [b.st==='filled'?`Bought ${b.qty} shares at $${b.px} in your Alpaca paper account`:b.err||'',s?.st==='filled'?`Sold at $${s.px}`:s?.err||''].filter(Boolean).join('. ')};
 function alpRender(){const n=alpTodo().length,b=$('#alpSend'),nt=$('#alpNote');b.hidden=!n;b.textContent=`Send ${n} order${n>1?'s':''} to Alpaca`;
-  nt.hidden=!S.alpOk;if(S.alpOk)nt.textContent=`Alpaca paper account: $${Math.round(S.alpAcct?.equity||0).toLocaleString('en-US')}${S.alpAcct?.at?' as of '+new Date(S.alpAcct.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Bot stock trades are copied there; fills arrive when you refresh prices.`}
+  nt.hidden=!S.alpOk&&!S.alpErr;if(!S.alpOk&&S.alpErr)nt.textContent='Alpaca paper account not reached: '+S.alpErr;else if(S.alpOk)nt.textContent=`Alpaca paper account: $${Math.round(S.alpAcct?.equity||0).toLocaleString('en-US')}${S.alpAcct?.at?' as of '+new Date(S.alpAcct.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Bot stock trades are copied there; fills arrive when you refresh prices.`}
 $('#alpSend').onclick=async()=>{if(!mcp)return;const b=$('#alpSend');b.disabled=true;const r=await alpSend();b.disabled=false;
   alpQueue();render();save();$('#alpNote').textContent=`${r.ok} sent to Alpaca${r.fail?`, ${r.fail} failed (see the trade)`:''}. Refresh prices to see the fills.`};
 $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
@@ -1102,7 +1112,7 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
   const fromOf=tk=>{const last=S.hist[tk]?.at(-1)?.d;let f=last?dAdd(last,-3):addDays(-90);if(early&&!S.hist[tk]?.some(x=>x.d<=dAdd(early,-3)))f=[f,dAdd(early,-3)].sort()[0];return [f,addDays(-90)].sort()[1]};
   // one request for every ticker, and the earnings request alongside it: a server on your computer only answers right after the click
   const earnP=S.earnAt!==today()?getEarn(tks,60).then(r=>{keepEarn(r);S.earnAt=today()},()=>{}):null;
-  const alpP=srcOrder().includes('local')?mcp.callTool(LX,'paper_account',{}).then(r=>{alpSync(pj(r));alpQueue()},e=>{if(/not set up/i.test(mcpMsg(e)+txtOf(e)))S.alpOk=false}):null;
+  const alpP=srcOrder().includes('local')?mcp.callTool(LX,'paper_account',{}).then(r=>{if(r?.isError)throw {message:txtOf(r)};alpSync(pj(r));delete S.alpErr;alpQueue()}).catch(e=>{const m=String(e?.message||mcpMsg(e)||e?.code||'failed');S.alpErr=clip(m,160);if(/not set up/i.test(m))S.alpOk=false}):null;
   {const batch=tks;
     try{const hist=await getHist(batch,batch.map(fromOf).sort()[0]);
       for(const tk of batch){const h=hist[tk];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}

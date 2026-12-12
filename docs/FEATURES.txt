@@ -211,7 +211,12 @@ Rules they follow:
     the account and puts the real fill in as the entry (and, after a
     bot sells, as the exit). A sale that fails is retried; a buy the bot
     sold before it was sent is dropped. Options stay simulated. The chip
-    on each card shows the Alpaca state; the bot card shows the equity.
+    on each card shows the Alpaca state; the bot card shows the equity,
+    or why the account could not be reached.
+  - Chart 1m and 5m: minute candles from Alpaca (latest session for 1m,
+    the last few days for 5m), in your timezone, with your and the bots'
+    entries and exits marked. Fetched at the tap; tap again to update.
+    Horizontal lines work there; trend lines and Fib stay on daily.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a
