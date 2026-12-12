@@ -160,7 +160,8 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <div class="card">
     <h2>Claude investors</h2>
     <p class="note" style="margin:0 0 12px">Four bots, each with its own €<span id="bankAmt">500</span> bankroll; the € on each button is the cash it has free. They never see your trades and only trade while the US market is open.</p>
-    <div class="row"><button id="askClaude">Run the Claude investors</button></div>
+    <div class="row"><button id="askClaude">Run the Claude investors</button><button class="ghost" id="alpSend" hidden></button></div>
+    <p class="note" id="alpNote" hidden style="margin:8px 0 0"></p>
     <div class="row" id="cModels" aria-label="Which Claude models trade" style="margin-top:10px"></div>
     <p class="note" id="botNote" aria-live="polite" style="margin-bottom:0"></p>
     <details class="adv" id="journalD"><summary>What the bots decided, including holds and passes</summary><div id="journal"></div></details>
@@ -503,7 +504,7 @@ const METRIC={edge:['Vs S&P',x=>x.en?x.edge:null,0,v=>v==null?'—':pctS(v)],ret
 let pxStat={};
 const shortD=d=>new Date(d+'T12:00').toLocaleDateString('en',{month:'short',day:'numeric'});
 const asOf=p=>!p?'no price':p.manual?'typed '+shortD(p.d):p.d<today()?'as of '+shortD(p.d)+' close':shortD(p.d)+' latest (live, not a close)';
-function render(){
+function render(){alpRender();
   $('#cModels').innerHTML=Object.entries(MODELS).map(([k,[n]])=>`<button class="ghost" style="min-height:36px;padding:0 12px" data-model="${k}" aria-pressed="${S.models.includes(k)}">${S.models.includes(k)?'✓ ':''}${n.replace('Claude ','')} · €${Math.max(0,botCash('c:'+k)).toFixed(0)}</button>`).join('');$('#bankAmt').textContent=S.cfg.botBank;
   {const cur=$('#nTk').value||'MARKET';$('#nTk').innerHTML=['MARKET',...S.watch].map(tk=>`<option value="${esc(tk)}"${tk===cur?' selected':''}>${tk==='MARKET'?'Whole market':esc(tk)}</option>`).join('');if(!$('#nD').value)$('#nD').value=today()}
   const st=stats(),all=[...Object.keys(BUILT),...S.rules.map(r=>'r:'+r.id)];
@@ -658,7 +659,7 @@ function legLabel(t){const o=t.legs.filter(isOpt),$$=x=>'$'+(+x),cap=w=>w[0].toU
     if(a.kind!==b.kind&&a.side===b.side)return `${a.side<0?'Sold ':''}${a.K===b.K?'straddle '+$$(a.K):'strangle '+$$(Math.min(a.K,b.K))+'/'+$$(Math.max(a.K,b.K))}${ex}`.replace(/^s/,'S')}
   return `${o.length} option legs${ex}`}
 function card(t){const r=pl(t),k=whoOf(t),what=legLabel(t)+' · €'+(+t.stake).toFixed(2).replace(/\.00$/,'')+' in',sp=S.trades.find(x=>x.parent===t.id&&x.src==='spy'),spr=sp&&pl(sp),reason=t.thesis?t.thesis.split(/(?<=[.!?])\s/)[0]:'';
-  return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}${t.src==='me'&&t.acct==='real'?'<span class="acct">Real money</span>':''}</div>
+  return `<details class="tc" data-card="${t.id}"${openCards.has(t.id)?' open':''}${t.void?' style="opacity:.5"':''}><summary><div><div class="t1"><span class="dot" style="background:${WHO[k][1]}"></span>${esc(t.src==='me'?'You':srcName(t.src))} · ${esc(t.ticker)}${t.src==='me'&&t.acct==='real'?'<span class="acct">Real money</span>':''}${t.alp?.buy?`<span class="acct" title="${esc(alpTip(t))}">${esc(alpChip(t))}</span>`:''}</div>
   <div class="t2">${esc(what)} · ${t.pending?'waiting for the market to open':t.closed?'closed':'open'}${t.void?' · voided':''}${t.needsClose?' · needs expiry close':''}</div></div>
   <div class="pl ${r?.net<0?'negc':'pos'}">${r?eur(r.net):'—'}<div class="t2">${r?pctS(r.net/t.stake*100):t.pending?'pending':'needs price'}</div></div></summary>
   <div class="body">${t.voidWhy?`<p class="warn">${esc(t.voidWhy)}</p>`:''}${reason?`<blockquote class="why">${esc(t.src==='me'?'Your reason':srcName(t.src)+'’s reason')}: “${esc(reason)}”</blockquote>`:''}
@@ -937,11 +938,12 @@ JSON: {"ticker":string|null,"legs":[{"kind":"stock"|"call"|"put","side":"long"|"
         model:{asked:MODELS[m][1],applied},claude:{mode:'independent',trend:String(j.trend||''),risks:String(j.risks||''),confidence:String(j.confidence||'low'),considered:cands,
           src:(Array.isArray(j.news)?j.news:[]).filter(n=>n>=1&&n<=refs.length).map(n=>({h:refs[n-1].h,url:refs[n-1].url,src:refs[n-1].src,t:refs[n-1].t}))},
         legs:L.map(g=>{const days=short?Math.min(7,Math.max(0,Math.round(num(g.days)||0))):Math.min(365,Math.max(21,num(g.days)||90));const ex=short?shortExp(tk,days):expFor(days);return g.kind==='stock'?mkLeg('stock',1,0,addDays(days),S0,0):mkLeg(g.kind,g.side==='short'?-1:1,atm(S0*Math.min(short?120:150,Math.max(short?80:50,num(g.strikePct)||100))/100),ex,S0,neutralVol(tk,ex))})});
+      {const nt=S.trades.at(-1);if(S.alpOk&&alpStock(nt))nt.alp={buy:{cid:'ne-'+nt.id+'-b',usd:+(nt.stake/fxOf(nt)).toFixed(2),st:'queued'}}}
       S.trades.push(spyCopy(S.trades.at(-1)));jr(src,'buy',tk,String(j.thesis||'').split(/(?<=[.!?])\s/)[0],{conf:String(j.confidence||'low'),stake,id:S.trades.at(-2).id});
       log.push(`${name} bought ${tk} for €${stake}${applied&&applied!==MODELS[m][1]?` (answered by ${applied})`:''}`);render();save()}
     note.textContent=log.join(' · ')||'Nothing changed.';render();save()}
   catch(e){note.textContent=(log.length?log.join(' · ')+' · then: ':'')+(e.code==='rate_limited'?'Claude usage limit hit; try later.':e.code==='not_granted'?'Claude access was not allowed for this page.':e.code?mcpMsg(e):(e.message||'stopped.'))}
-  finally{btn.disabled=false;btn.textContent=old}};
+  finally{btn.disabled=false;btn.textContent=old;alpQueue();render();save()}};
 // screenshot → same preview form as typed trades; nothing saves until you confirm
 $('#shot').onclick=()=>$('#shotIn').click();
 $('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1066,6 +1068,33 @@ async function botPrefetch(){if(!srcOrder().includes('local'))return;const nyT=n
     viaSrc({local:async()=>{const p=pj(await mcp.callTool(LX,'news',{tickers:all,names:Object.fromEntries(all.map(tk=>[tk,S.names[tk]||''])),date:today(),limit:4}));for(const [tk,l] of Object.entries(p?.byTicker||{}))newsCache[tk+'|'+today()]=(l||[]).map(nm)}},'local'),
     loadNews('MARKET',today()),
     getEarn(all,90,'local').then(keepEarn)])}
+/* ---------- Alpaca paper mirror: each bot's stock trades also go to your Alpaca paper account; the real fill replaces the estimate ---------- */
+// options stay simulated. Orders and the account go through your computer's server, so they start right at a tap.
+const alpStock=t=>t.src.startsWith('c:')&&t.legs.every(l=>l.kind==='stock'&&l.side>0);
+function alpQueue(){for(const t of S.trades){const b=t.alp?.buy;if(!b||t.void)continue;
+  if(t.closed&&b.st==='queued'){b.st='dropped';continue} // sold before the buy was ever sent
+  if(t.closed&&b.st==='filled'&&!t.alp.sell)t.alp.sell={cid:'ne-'+t.id+'-s',qty:b.qty,st:'queued'}}}
+// buys wait to be sent once; a failed sale is retried, so no paper position is left behind
+const alpTodo=()=>S.trades.flatMap(t=>t.alp&&!t.void?['buy','sell'].filter(k=>t.alp[k]?.st==='queued'||(k==='sell'&&t.alp.sell?.st==='failed')).map(k=>[t,k]):[]);
+async function alpSend(){const todo=alpTodo();
+  const res=await Promise.allSettled(todo.map(([t,k])=>{const o=t.alp[k];return mcp.callTool(LX,'paper_order',k==='buy'?{symbol:t.ticker,side:'buy',notional:o.usd,type:'market',time_in_force:'day',client_order_id:o.cid}:{symbol:t.ticker,side:'sell',qty:o.qty,type:'market',time_in_force:'day',client_order_id:o.cid+(o.tries?'-'+o.tries:'')})}));
+  let ok=0;res.forEach((r,i)=>{const [t,k]=todo[i],o=t.alp[k];let p=null;try{p=r.status==='fulfilled'&&!r.value?.isError?pj(r.value):null}catch(e){}
+    if(p?.order?.id){o.st='sent';o.id=p.order.id;o.cidSent=p.order.client_order_id||o.cid;o.at=Date.now();delete o.err;ok++}else{o.st='failed';o.tries=(o.tries||0)+1;o.err=clip(r.status==='fulfilled'?txtOf(r.value):mcpMsg(r.reason),160)}});
+  return {ok,fail:todo.length-ok}}
+// orders come back by our tag: a filled buy sets the entry price, a filled sale the exit
+function alpSync(a){if(!a?.account)return;S.alpOk=true;S.alpAcct={equity:+a.account.equity,cash:+a.account.cash,at:Date.now()};
+  const by=new Map((a.orders||[]).map(o=>[o.client_order_id,o]));
+  for(const t of S.trades){if(!t.alp)continue;for(const k of ['buy','sell']){const o=t.alp[k],x=o&&(by.get(o.cidSent||o.cid));if(!x||o.st==='filled')continue;o.id=x.id;
+    if(x.status==='filled'){const fp=+x.filled_avg_price,q=+x.filled_qty;if(!(fp>0&&q>0))continue;Object.assign(o,{st:'filled',px:fp,qty:q,fat:Date.parse(x.filled_at)||Date.now()});
+      if(k==='buy'){for(const l of t.legs)if(l.kind==='stock')l.prem=fp;t.S0=fp}
+      else if(t.closed){t.closed.S=fp;t.closed.V=valAt(t,fp,t.closed.at);t.closed.fill=true}}
+    else if(['canceled','expired','rejected'].includes(x.status))o.st=x.status;else o.st='sent'}}}
+const alpChip=t=>{const b=t.alp.buy,s=t.alp.sell;return s?.st==='filled'?`Alpaca sold $${s.px.toFixed(2)}`:s?.st==='failed'?'Alpaca sale failed':s?'Alpaca selling':b.st==='filled'?`Alpaca $${b.px.toFixed(2)}`:({queued:'Alpaca: to send',sent:'Alpaca: sent',failed:'Alpaca failed',dropped:'Alpaca: not sent'})[b.st]||'Alpaca '+b.st};
+const alpTip=t=>{const b=t.alp.buy,s=t.alp.sell;return [b.st==='filled'?`Bought ${b.qty} shares at $${b.px} in your Alpaca paper account`:b.err||'',s?.st==='filled'?`Sold at $${s.px}`:s?.err||''].filter(Boolean).join('. ')};
+function alpRender(){const n=alpTodo().length,b=$('#alpSend'),nt=$('#alpNote');b.hidden=!n;b.textContent=`Send ${n} order${n>1?'s':''} to Alpaca`;
+  nt.hidden=!S.alpOk;if(S.alpOk)nt.textContent=`Alpaca paper account: $${Math.round(S.alpAcct?.equity||0).toLocaleString('en-US')}${S.alpAcct?.at?' as of '+new Date(S.alpAcct.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Bot stock trades are copied there; fills arrive when you refresh prices.`}
+$('#alpSend').onclick=async()=>{if(!mcp)return;const b=$('#alpSend');b.disabled=true;const r=await alpSend();b.disabled=false;
+  alpQueue();render();save();$('#alpNote').textContent=`${r.ok} sent to Alpaca${r.fail?`, ${r.fail} failed (see the trade)`:''}. Refresh prices to see the fills.`};
 $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
   const b=$('#refresh');b.disabled=true;srcDown={};let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
   // fetch only the days not saved yet (3 days of overlap catch revised closes); new tickers get 90 days, and open expiries keep their history
@@ -1073,6 +1102,7 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
   const fromOf=tk=>{const last=S.hist[tk]?.at(-1)?.d;let f=last?dAdd(last,-3):addDays(-90);if(early&&!S.hist[tk]?.some(x=>x.d<=dAdd(early,-3)))f=[f,dAdd(early,-3)].sort()[0];return [f,addDays(-90)].sort()[1]};
   // one request for every ticker, and the earnings request alongside it: a server on your computer only answers right after the click
   const earnP=S.earnAt!==today()?getEarn(tks,60).then(r=>{keepEarn(r);S.earnAt=today()},()=>{}):null;
+  const alpP=srcOrder().includes('local')?mcp.callTool(LX,'paper_account',{}).then(r=>{alpSync(pj(r));alpQueue()},e=>{if(/not set up/i.test(mcpMsg(e)+txtOf(e)))S.alpOk=false}):null;
   {const batch=tks;
     try{const hist=await getHist(batch,batch.map(fromOf).sort()[0]);
       for(const tk of batch){const h=hist[tk];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}
@@ -1086,7 +1116,7 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
     try{const r=await mcp.callTool(BX,'bigdata_company_tearsheet',{rp_entity_id:S.ids[tk],company_type:'Public',sections:['dividends']});
       S.divs[tk]={at:Date.now(),list:mdRows(typeof r.payload==='string'?r.payload:(r.content||[]).map(c=>c.text||'').join('\n')).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).map(x=>({d:x.date,amt:+String(x.amount).replace(/[^0-9.]/g,'')||0})).slice(0,12)}}catch(e){if(FATAL.includes(e.code)){fatal=e;break}}}
   // earnings dates once a day, for the IV-crush warnings and the earnings bump in estimated vol
-  await earnP;
+  await earnP;await alpP;
   splitFix();
   if(fatal)$('#pxNote').textContent=mcpMsg(fatal);
   else $('#pxNote').textContent=`Refreshed from ${SRCN[lastSrc]||'your data source'} at `+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'.'+(fails?` ${fails} ticker(s) failed and kept their last price; tap Refresh to retry.`:'')+' Each ticker shows which close it is.';

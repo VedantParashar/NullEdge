@@ -147,6 +147,25 @@ setTimeout(async()=>{const calls=[];let localUp=false;
  console.log('corrected',av2.closed.V,pl(av2).net.toFixed(2),'twin',tw2.closed.why,'stops kept',st2.closed.why,'hold',ho2.closed.why);
  if(av2.closed.V!==14.863||av2.closed.auto||tw2.closed.auto||tw2.closed.at!==cl||st2.closed.why!=='stop'||ho2.closed.at!==cl)throw new Error('correct expiry exit');
  S.trades=S.trades.filter(x=>!x.id.startsWith('avx')&&!x.id.startsWith('avy'));S.cfg.fee=fee0}
+// Alpaca mirror: a bot's stock buy is sent at the tap, its fill replaces the estimate, and its sale follows
+setTimeout(async()=>{const sent=[];S.alpOk=true;
+  const bt={id:'alp1',src:'c:opus',ticker:'KOX',S0:95,stake:92,fx:.92,opened:today(),openedAt:Date.now(),thesis:'',legs:[{kind:'stock',side:1,K:0,exp:addDays(60),prem:95,iv:0}]};
+  bt.alp={buy:{cid:'ne-alp1-b',usd:+(bt.stake/fxOf(bt)).toFixed(2),st:'queued'}};S.trades.push(bt);
+  const opt={...bt,id:'alp2',legs:[{kind:'call',side:1,K:100,exp:addDays(30),prem:2,iv:.3}]};if(alpStock(opt)||!alpStock(bt))throw new Error('alpStock');
+  mcp={callTool:async(sv,tool,a)=>{sent.push(tool+':'+(a.side||'')+':'+(a.notional||a.qty||''));if(tool==='paper_order')return {structuredContent:{order:{id:'id-'+a.side,client_order_id:a.client_order_id,status:'accepted'}}}}};
+  let r=await alpSend();if(r.ok!==1||bt.alp.buy.st!=='sent'||sent[0]!=='paper_order:buy:100')throw new Error('alp send '+sent+JSON.stringify(bt.alp));
+  alpSync({account:{equity:'100000',cash:'99900'},orders:[{id:'id-buy',client_order_id:'ne-alp1-b',status:'filled',filled_avg_price:'96.50',filled_qty:'1.036',filled_at:new Date().toISOString()}]});
+  if(bt.legs[0].prem!==96.5||bt.S0!==96.5||bt.alp.buy.qty!==1.036)throw new Error('alp buy fill '+JSON.stringify(bt));
+  S.px.KOX={c:99,d:today(),at:Date.now()};const at=Date.now();bt.closed={date:today(),at,S:99,V:valAt(bt,99,at),why:'sold'};alpQueue();
+  if(bt.alp.sell?.qty!==1.036||alpTodo().length!==1)throw new Error('alp queue sell');
+  mcp={callTool:async()=>{throw {code:'tool_error',message:'Alpaca answered 403'}}};r=await alpSend();if(bt.alp.sell.st!=='failed'||alpTodo().length!==1)throw new Error('failed sale must be retried');
+  mcp={callTool:async(sv,tool,a)=>{sent.push(tool+':'+a.side+':'+a.qty+':'+a.client_order_id);return {structuredContent:{order:{id:'id-s',client_order_id:a.client_order_id}}}}};r=await alpSend();
+  alpSync({account:{equity:'100002',cash:'100002'},orders:[{id:'id-s',client_order_id:'ne-alp1-s-1',status:'filled',filled_avg_price:'98.80',filled_qty:'1.036',filled_at:new Date().toISOString()}]});
+  console.log('alpaca mirror',sent.join(' '),'net',pl(bt).net.toFixed(2),alpChip(bt));
+  if(bt.closed.S!==98.8||!bt.closed.fill||alpTodo().length||!alpChip(bt).includes('98.80'))throw new Error('alp sale fill '+JSON.stringify(bt));
+  // a buy never sent before the bot sold is dropped, not sent late
+  const b2={...bt,id:'alp3',alp:{buy:{cid:'ne-alp3-b',usd:50,st:'queued'}},closed:{...bt.closed}};S.trades.push(b2);alpQueue();if(b2.alp.buy.st!=='dropped'||alpTodo().length)throw new Error('alp drop');
+  S.trades=S.trades.filter(x=>!x.id.startsWith('alp'));S.alpOk=false},80);
 // accounts: the Real money view counts only your real trades and their twins and copies; the bots always count
 {const mk=(id,acct)=>({id,src:'me',acct,ticker:'ACX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]});
  S.px.ACX={c:110,prev:100,d:today()};const r1=mk('ac1','real'),p1=mk('ac2'),c1={...p1,id:'ac2c',src:'hold',parent:'ac2'},b1={...p1,id:'ac3',src:'c:opus'};S.trades.push(r1,p1,c1,b1);

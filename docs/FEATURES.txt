@@ -205,6 +205,13 @@ Rules they follow:
     dividends; Yahoo then Nasdaq cover anything it misses) and add live
     quotes, intraday bars (IEX feed) and orders in an Alpaca PAPER
     account; the server never trades a live one.
+  - Bots on Alpaca: each new bot stock trade is queued for the Alpaca
+    paper account (dollar-sized market order, tagged with the trade id).
+    "Send N orders to Alpaca" sends them at the tap; Refresh prices reads
+    the account and puts the real fill in as the entry (and, after a
+    bot sells, as the exit). A sale that fails is retried; a buy the bot
+    sold before it was sent is dropped. Options stay simulated. The chip
+    on each card shows the Alpaca state; the bot card shows the equity.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a
