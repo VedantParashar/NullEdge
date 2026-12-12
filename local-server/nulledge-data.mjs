@@ -7,7 +7,7 @@
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,9 +124,10 @@ async function alpacaDaily(tks, from, to) {
 }
 async function alpacaDividends(syms, from, to) {
   const out = {}; let token = '';
+  // Alpaca filters by the pay date, which comes up to ~3 months after the ex-date that matters here: ask wide, keep ex-dates in range
   for (let page = 0; page < 10; page++) {
-    const j = await alpaca(`${ADATA}/v1/corporate-actions?symbols=${encodeURIComponent(syms.join(','))}&types=cash_dividend&start=${from}&end=${to}&limit=1000${token ? `&page_token=${token}` : ''}`);
-    for (const d of j?.corporate_actions?.cash_dividends || []) if (d.ex_date && d.rate > 0) (out[d.symbol] ||= []).push({ d: d.ex_date, amt: d.rate });
+    const j = await alpaca(`${ADATA}/v1/corporate-actions?symbols=${encodeURIComponent(syms.join(','))}&types=cash_dividend&start=${from}&end=${addDays(to, 100)}&limit=1000${token ? `&page_token=${token}` : ''}`);
+    for (const d of j?.corporate_actions?.cash_dividends || []) if (d.ex_date >= from && d.ex_date <= to && d.rate > 0) (out[d.symbol] ||= []).push({ d: d.ex_date, amt: d.rate });
     if (!(token = j?.next_page_token)) break;
   }
   for (const k in out) out[k].sort((a, b) => (a.d < b.d ? -1 : 1));
