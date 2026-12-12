@@ -200,16 +200,19 @@ Rules they follow:
     Yahoo refuses a home connection), headlines from Google News and
     Yahoo Finance, earnings dates from Nasdaq's calendar. No account, key
     or credits. Works while NullEdge is open in the Claude desktop app.
-    Optional Alpaca paper keys (free, any country) add live quotes,
-    intraday bars (IEX feed), a last-resort daily price source, and
-    orders in an Alpaca PAPER account; the server never trades a live one.
+    Optional Alpaca paper keys (free, any country) make Alpaca the first
+    daily price source (all US exchanges, 15 minutes behind, with
+    dividends; Yahoo then Nasdaq cover anything it misses) and add live
+    quotes, intraday bars (IEX feed) and orders in an Alpaca PAPER
+    account; the server never trades a live one.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a
     tap, so a bot run fetches its whole universe (about 60 stocks:
     prices, headlines, earnings dates) at the moment you tap Run.
-  - Automatic (default) tries your computer first and falls back to
-    Bigdata.com when the server isn't reachable. A source that is out of
+  - Default: your computer only. Bigdata.com spends credits, so it is
+    used only when chosen ("Your computer, then Bigdata.com" or
+    "Bigdata.com only"). A source that is out of
     credits is skipped with a plain message saying so.
 - Refresh fetches only the days not saved yet (with a 3-day overlap), so
   each refresh costs far less data than before.

@@ -2,11 +2,12 @@
 // NullEdge local data server: free US stock prices, news and earnings dates for NullEdge,
 // run on your own computer by the Claude desktop app. No API keys, no dependencies (Node 18+).
 // Sources: Yahoo Finance daily chart (Nasdaq's quote pages when Yahoo refuses), Google News and Yahoo Finance RSS, Nasdaq earnings calendar.
-// Optional: with ALPACA_API_KEY and ALPACA_SECRET_KEY set, live quotes, intraday bars and an Alpaca PAPER account (never a live one).
+// Optional: with ALPACA_API_KEY and ALPACA_SECRET_KEY set, Alpaca is the first price source (all US exchanges, 15 minutes behind),
+// plus live quotes, intraday bars and an Alpaca PAPER account (never a live one).
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -76,11 +77,7 @@ async function priceOne(tk, from, to) {
     try { return { ...(await pricesOne(tk, from, to)), via: 'yahoo' }; }
     catch (e) { if (e.status === 429 || e.status === 401 || e.status === 403) yahooPausedUntil = Date.now() + 30 * 6e4; else if (e.status !== 404) throw e; }
   }
-  try { return await pricesNasdaq(tk, from, to); }
-  catch (e) { if (!ALPACA) throw e; } // last resort: Alpaca's daily bars (IEX only, so closes can differ by cents)
-  const rows = (await alpacaBars([tk], '1Day', from, addDays(to, 1)))[tk] || [];
-  if (!rows.length) throw new Error('no data');
-  return { currency: 'USD', exchange: 'US', us: true, type: '', name: '', rows: rows.map(r => ({ d: r.t.slice(0, 10), o: r.o, h: r.h, l: r.l, c: r.c })), dividends: [], splits: [], via: 'alpaca' };
+  return pricesNasdaq(tk, from, to);
 }
 
 // ---- Alpaca (optional): free IEX market data and a PAPER trading account; the trading address is fixed to paper ----
@@ -96,13 +93,43 @@ async function alpaca(url, init = {}) {
 }
 const tickList = (tickers, max) => [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, max);
 const BAR_TF = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour', '1Day']);
-async function alpacaBars(tks, tf, start, end) {
+async function alpacaBars(tks, tf, start, end, feed = 'iex', adjustment = 'all') {
   const out = {}; let token = '';
   for (let page = 0; page < 20; page++) {
-    const j = await alpaca(`${ADATA}/v2/stocks/bars?symbols=${encodeURIComponent(tks.join(','))}&timeframe=${tf}&start=${encodeURIComponent(start)}${end ? `&end=${encodeURIComponent(end)}` : ''}&feed=iex&adjustment=all&limit=10000${token ? `&page_token=${token}` : ''}`);
+    const j = await alpaca(`${ADATA}/v2/stocks/bars?symbols=${encodeURIComponent(tks.join(','))}&timeframe=${tf}&start=${encodeURIComponent(start)}${end ? `&end=${encodeURIComponent(end)}` : ''}&feed=${feed}&adjustment=${adjustment}&limit=10000${token ? `&page_token=${token}` : ''}`);
     for (const [s, bars] of Object.entries(j?.bars || {})) (out[s] ||= []).push(...bars.map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
     if (!(token = j?.next_page_token)) break;
   }
+  return out;
+}
+// daily candles from every US exchange (SIP). The free plan serves SIP only up to 15 minutes ago, so today's candle trails a little.
+// Split-adjusted closes and cash dividends, the same shape as Yahoo's, so the app cannot tell the sources apart.
+const assetCache = new Map();
+async function alpacaDaily(tks, from, to) {
+  const sym = tk => tk.replace(/-/g, '.'), wanted = tks.filter(tk => !tk.includes('^'));
+  if (!wanted.length) return {};
+  const end = new Date(Math.min(Date.parse(addDays(to, 1) + 'T00:00:00Z'), Date.now() - 16 * 6e4)).toISOString();
+  const [bars, divs] = await Promise.all([alpacaBars(wanted.map(sym), '1Day', from, end, 'sip', 'split'), alpacaDividends(wanted.map(sym), from, to)]);
+  await pool(wanted.filter(tk => bars[sym(tk)]?.length && !assetCache.has(tk)), 6, async tk => {
+    try { const a = await alpaca(`${PAPER}/v2/assets/${encodeURIComponent(sym(tk))}`); assetCache.set(tk, { name: a?.name || '', exchange: a?.exchange || 'US' }); } catch { /* a name is only a nicety */ }
+  });
+  const r4 = v => Math.round(v * 1e4) / 1e4, out = {};
+  for (const tk of wanted) {
+    const b = bars[sym(tk)];
+    if (!b?.length) continue;
+    const a = assetCache.get(tk) || {};
+    out[tk] = { currency: 'USD', exchange: a.exchange || 'US', us: true, type: '', name: String(a.name || '').replace(/\s+(Common Stock|Class [A-C] .*|Ordinary Shares.*|American Depositary Shares.*)$/i, ''), rows: b.map(x => ({ d: x.t.slice(0, 10), o: r4(x.o), h: r4(x.h), l: r4(x.l), c: r4(x.c) })), dividends: divs[sym(tk)] || [], splits: [], via: 'alpaca' };
+  }
+  return out;
+}
+async function alpacaDividends(syms, from, to) {
+  const out = {}; let token = '';
+  for (let page = 0; page < 10; page++) {
+    const j = await alpaca(`${ADATA}/v1/corporate-actions?symbols=${encodeURIComponent(syms.join(','))}&types=cash_dividend&start=${from}&end=${to}&limit=1000${token ? `&page_token=${token}` : ''}`);
+    for (const d of j?.corporate_actions?.cash_dividends || []) if (d.ex_date && d.rate > 0) (out[d.symbol] ||= []).push({ d: d.ex_date, amt: d.rate });
+    if (!(token = j?.next_page_token)) break;
+  }
+  for (const k in out) out[k].sort((a, b) => (a.d < b.d ? -1 : 1));
   return out;
 }
 async function bars({ tickers, timeframe, from, to }) {
@@ -153,8 +180,10 @@ async function prices({ tickers, from, to }) {
   const tks = [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, 120);
   if (!tks.length) throw new Error('give tickers, e.g. ["AAPL","SPY"]');
   const f = DATE.test(from) ? from : addDays(today(), -90), t = DATE.test(to) ? to : today();
-  const out = {};
-  await pool(tks, 3, async tk => { try { out[tk] = await priceOne(tk, f, t); } catch (e) { out[tk] = { error: String(e.message || e) }; } });
+  let out = {};
+  if (ALPACA) try { out = await alpacaDaily(tks, f, t); } catch (e) { process.stderr.write(`alpaca prices failed, using Yahoo/Nasdaq: ${e.message}\n`); }
+  // anything Alpaca did not cover (a non-US listing, an index, an outage) goes to Yahoo, then Nasdaq
+  await pool(tks.filter(tk => !out[tk]), 3, async tk => { try { out[tk] = await priceOne(tk, f, t); } catch (e) { out[tk] = { error: String(e.message || e) }; } });
   return { tickers: out };
 }
 
@@ -238,7 +267,7 @@ async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ le
 // ---- MCP over stdio: newline-delimited JSON-RPC ----
 const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const TOOLS = [
-  { name: 'prices', description: 'Daily OHLC prices for US stocks and ETFs, with dividends, splits, currency and exchange. Returns {tickers:{TICKER:{currency,exchange,us,name,rows:[{d,o,h,l,c}],dividends,splits}|{error}}}.',
+  { name: 'prices', description: 'Daily OHLC prices for US stocks and ETFs (Alpaca first when set up, then Yahoo, then Nasdaq), with dividends, splits, currency and exchange. Returns {tickers:{TICKER:{currency,exchange,us,name,rows:[{d,o,h,l,c}],dividends,splits}|{error}}}.',
     inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 120 tickers, e.g. ["AAPL","SPY"]' }, from: { type: 'string', description: 'YYYY-MM-DD, default 90 days ago' }, to: { type: 'string', description: 'YYYY-MM-DD, default today' } }, required: ['tickers'] }, run: prices },
   { name: 'news', description: 'Headlines for one ticker, many tickers, or the whole US market around a date (that day and the two before). One ticker or market: {items:[{title,url,source,published,summary}]}. With tickers: {byTicker:{TICKER:[items]}}.',
     inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'One ticker; omit (and tickers) for market news' }, tickers: { type: 'array', items: { type: 'string' }, description: 'Many tickers at once (up to 120)' }, name: { type: 'string', description: 'Company name for ticker, improves matching' }, names: { type: 'object', description: 'Company names by ticker, for tickers' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, limit: { type: 'number', description: 'Items, per ticker when using tickers' } } }, run: news },

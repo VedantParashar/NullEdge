@@ -114,10 +114,12 @@ setTimeout(async()=>{const calls=[];let localUp=false;
       if(tool==='earnings')return {payload:{earnings:[{ticker:'KO',date:'2027-02-10',time:'pre-market'}]}}}
     if(tool==='find_securities')throw {code:'tool_error',message:"You've used up your credits. Go to Bigdata"};
     throw {code:'tool_error',message:'unexpected '+tool}}};
-  S.dsrc='auto';srcDown={};let err=null;try{await getHist(['KO'],'2026-12-01')}catch(e){err=e}
+  S.dsrc='auto';srcDown={};let e0=null;try{await getHist(['KO'],'2026-12-01')}catch(e){e0=e}
+  if(e0?.src!=='local'||calls.some(c=>c.includes('find_securities')))throw new Error('default must not touch Bigdata '+calls);
+  S.dsrc='both';srcDown={};let err=null;try{await getHist(['KO'],'2026-12-01')}catch(e){err=e}
   if(!err||err.src!=='bigdata'||!srcDown.local||!srcDown.bigdata||!mcpMsg(err).includes('out of credits'))throw new Error('fallback '+JSON.stringify(err)+' '+calls);
   console.log('sources: local missing, bigdata out of credits ->',mcpMsg(err).slice(0,60));
-  localUp=true;srcDown={};const h=await getHist(['KO','SAPX','BAD'],'2026-12-01');
+  localUp=true;S.dsrc='auto';srcDown={};const h=await getHist(['KO','SAPX','BAD'],'2026-12-01');
   if(lastSrc!=='local'||h.KO.length!==2||h.KO.ccy!=='USD'||!foreign('SAPX',h.SAPX)||h.BAD||S.names.KO!=='The Coca-Cola Company'||S.divs.KO.list[0].amt!==.53)throw new Error('local prices '+JSON.stringify(h));
   const nw=await loadNews('KO','2026-12-10'),er=await getEarn(['KO']);
   if(nw[0].h!=='Coke rises'||nw[0].url!=='https://example.com/a'||er[0]['release date']!=='2027-02-10'||er[0].ticker!=='KO')throw new Error('local news/earnings');

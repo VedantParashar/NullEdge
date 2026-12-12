@@ -183,8 +183,8 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 <section class="band" data-view="more"><div class="wrap"><div class="card">
   <h2>Prices</h2>
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh prices</button></div>
-  <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Automatic (computer first)</option><option value="local">Your computer only (free)</option><option value="bigdata">Bigdata.com only</option></select></div>
-  <p class="note" style="margin-top:4px">"Your computer" is the free NullEdge data server, which runs in the Claude desktop app. <a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">How to set it up</a>.</p>
+  <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Your computer (free)</option><option value="both">Your computer, then Bigdata.com</option><option value="bigdata">Bigdata.com only</option></select></div>
+  <p class="note" style="margin-top:4px">"Your computer" is the free NullEdge data server, which runs in the Claude desktop app; with Alpaca paper keys it takes prices from Alpaca first, then Yahoo and Nasdaq. Bigdata.com uses credits, so it is off unless you pick it. <a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">How to set it up</a>.</p>
   <div class="watch" id="watch"></div>
   <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your data source. × removes a ticker and its prices; tickers in open trades stay.</p>
   <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
@@ -537,7 +537,7 @@ function render(){
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
   const held=new Set(S.trades.filter(t=>!t.closed&&!t.void).map(t=>t.ticker));
-  $('#dsrc').value=S.dsrc||'auto';
+  $('#dsrc').value=['both','bigdata'].includes(S.dsrc)?S.dsrc:'auto';
   $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
     return `<div class="tk"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(tk)}</b><span style="display:flex;align-items:center;gap:6px"><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span>${held.has(tk)?'':`<button class="ghost" data-unwatch="${esc(tk)}" aria-label="Remove ${esc(tk)}" style="min-height:36px;min-width:36px;padding:0">×</button>`}</span></div>
     <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}${held.has(tk)?' · in an open trade':''}</span>
@@ -1024,14 +1024,14 @@ async function lookupId(tk){if(S.ids[tk])return S.ids[tk];const r=await mcp.call
   const hit=arr.find(x=>(x.listing_values||[]).some(l=>/^(XNAS|XNYS|ARCX|BATS|XASE):/.test(l)&&l.split(':')[1]===want));
   if(hit){S.ids[tk]=hit.id;S.names[tk]=String(hit.name||'');S.sectors[tk]=String(hit.sector||'')}return hit?.id||null}
 const FATAL=['server_not_connected','needs_reauth','not_in_manifest','blocked_by_policy','approval_required','selection_required','not_granted','capability_disabled','capability_removed'];
-/* ---------- market data sources: the free NullEdge data server on your computer first, then Bigdata.com ---------- */
+/* ---------- market data sources: the free NullEdge data server on your computer; Bigdata.com (credits) only when chosen ---------- */
 const dAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const LX='host:nulledge-data',SRCN={local:'your computer',bigdata:'Bigdata.com'};
 let srcDown={},lastSrc='';
 const creditErr=e=>/credit|quota|insufficient|payment/i.test(String(e?.message||''));
 // a server on the user's computer answers only right after a click in the page; later calls in a long run are refused
 const gestureErr=e=>/right after you act|click into the artifact/i.test(String(e?.message||''));
-const srcOrder=()=>({local:['local'],bigdata:['bigdata']})[S.dsrc]||['local','bigdata'];
+const srcOrder=()=>({both:['local','bigdata'],bigdata:['bigdata']})[S.dsrc]||['local'];
 // try each source in order; one that is missing, declined or out of credits is skipped for the rest of this action
 async function viaSrc(fns,only){let last=null;for(const p of only?[only]:srcOrder()){if(!fns[p]||srcDown[p])continue;
   try{const v=await fns[p]();lastSrc=p;return v}catch(e){last={...e,code:e?.code,message:e?.message,src:p};if(FATAL.includes(e?.code)||creditErr(e)||gestureErr(e))srcDown[p]=last}}
