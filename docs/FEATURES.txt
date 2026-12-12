@@ -217,6 +217,9 @@ Rules they follow:
     the last few days for 5m), in your timezone, with your and the bots'
     entries and exits marked. Fetched at the tap; tap again to update.
     Horizontal lines work there; trend lines and Fib stay on daily.
+  - Chart tickers: the search box takes a ticker or a company name
+    NullEdge has seen (Apple -> AAPL); ☆ stars the ticker. Starred
+    tickers and the last 8 you opened sit as one-tap buttons under it.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a

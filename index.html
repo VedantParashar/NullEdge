@@ -170,7 +170,8 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
 
 <section class="band" data-view="chart"><div class="wrap"><div class="card">
   <h2>Chart</h2>
-  <div class="row"><input id="chTk" list="chList" placeholder="Ticker, e.g. NVDA" autocapitalize="characters" style="flex:1;min-width:0;text-transform:uppercase" aria-label="Ticker"><datalist id="chList"></datalist><button id="chGo">Load</button></div>
+  <div class="row"><input id="chTk" list="chList" placeholder="Ticker or company, e.g. NVDA or Apple" autocapitalize="off" autocomplete="off" style="flex:1;min-width:0" aria-label="Ticker or company name"><datalist id="chList"></datalist><button id="chGo">Load</button><button class="ghost" id="chStar" aria-pressed="false" aria-label="Add to favourites" style="min-width:44px;padding:0 12px">☆</button></div>
+  <div class="row" id="chRec" style="margin-top:8px;gap:8px;flex-wrap:wrap" aria-label="Favourite and recent tickers"></div>
   <div id="chOwn">
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><div class="seg" id="chRange" role="group" aria-label="Range"><button data-chr="m1" aria-pressed="false">1m</button><button data-chr="m5" aria-pressed="false">5m</button><button data-chr="3" aria-pressed="true">3M</button><button data-chr="6" aria-pressed="false">6M</button><button data-chr="12" aria-pressed="false">1Y</button></div>
       <button class="ghost" data-chind="sma20" aria-pressed="false">SMA 20</button><button class="ghost" data-chind="sma50" aria-pressed="false">SMA 50</button><button class="ghost" data-chind="trades" aria-pressed="true">Trades</button></div>
@@ -765,9 +766,21 @@ async function chRefresh(net=true){if(!chTk)return;const note=$('#chNote');
 function chLive(){clearInterval(chTimer);chTimer=setInterval(async()=>{if(document.hidden||$('[data-view=chart]').hidden||!marketOpen()||!chTk||chIntra())return;
   try{const r=(await getHist([chTk],addDays(-5)))[chTk]||[];if(foreign(chTk,r))return;const key=chTk+'|'+chRange,rows=chData[key]?.rows||S.hist[chTk];
     if(!rows||!r.length)return;for(const x of r){const i=rows.findIndex(y=>y.d===x.d);i<0?rows.push(x):rows[i]=x}rows.sort((a,b)=>a.d<b.d?-1:1);S.px[chTk]={c:r.at(-1).c,prev:r.at(-2)?.c,d:r.at(-1).d,at:Date.now()};chKeep=true;chRefresh(false)}catch(e){}},6e4)}
-function chartShow(){const held=[...new Set(S.trades.filter(t=>!t.closed&&!t.void&&t.src!=='spy').map(t=>t.ticker))];$('#chList').innerHTML=[...new Set([...held,...S.watch])].map(t=>`<option value="${esc(t)}">`).join('');
-  if(!chTk){chTk=S.chTk||held[0]||S.watch[0]||'SPY';$('#chTk').value=chTk}chTools();chKeep=false;chRefresh();chLive()}
-$('#chGo').onclick=()=>{const tk=$('#chTk').value.trim().toUpperCase().replace(/[^A-Z.]/g,'');if(!tk)return;chTk=tk;S.chTk=tk;chPick=null;chKeep=false;chRefresh();save()};
+// favourites (★) first, then the last 8 tickers you opened; the search box also takes a company name NullEdge has seen
+function chRecRender(){const fav=S.chFav||[],rec=(S.chRecent||[]).filter(t=>!fav.includes(t));
+  $('#chRec').innerHTML=[...fav.map(t=>[t,1]),...rec.map(t=>[t,0])].map(([t,f])=>`<button class="ghost" style="min-height:36px;padding:0 12px" data-chpick="${esc(t)}" aria-pressed="${t===chTk}">${f?'★ ':''}${esc(t)}</button>`).join('');
+  const st=$('#chStar'),on=fav.includes(chTk);st.textContent=on?'★':'☆';st.setAttribute('aria-pressed',on);st.setAttribute('aria-label',(on?'Remove ':'Add ')+(chTk||'ticker')+(on?' from':' to')+' favourites')}
+function chOpen(tk){chTk=tk;S.chTk=tk;$('#chTk').value=tk;S.chRecent=[tk,...(S.chRecent||[]).filter(x=>x!==tk)].slice(0,8);chPick=null;chKeep=false;chRefresh();chRecRender();save()}
+const chFind=raw=>{const q=raw.trim();if(!q)return '';const up=q.toUpperCase().replace(/\s+.*$/,'');
+  if(/^[A-Z][A-Z.\-]{0,6}$/.test(up)&&(S.hist[up]||S.names[up]||!/[a-z ]/.test(q)))return up;
+  const lo=q.toLowerCase(),hit=Object.entries(S.names).find(([,n])=>String(n).toLowerCase().startsWith(lo))||Object.entries(S.names).find(([,n])=>String(n).toLowerCase().includes(lo));
+  return hit?hit[0]:up.replace(/[^A-Z.\-]/g,'')};
+function chartShow(){const held=[...new Set(S.trades.filter(t=>!t.closed&&!t.void&&t.src!=='spy').map(t=>t.ticker))];
+  $('#chList').innerHTML=[...new Set([...(S.chFav||[]),...held,...S.watch,...(S.chRecent||[]),...Object.keys(S.names)])].map(t=>`<option value="${esc(t)}" label="${esc(S.names[t]||'')}">`).join('');
+  if(!chTk){chTk=S.chTk||held[0]||S.watch[0]||'SPY';$('#chTk').value=chTk}if(!(S.chRecent||[]).length)S.chRecent=[chTk];chTools();chRecRender();chKeep=false;chRefresh();chLive()}
+$('#chGo').onclick=()=>{const tk=chFind($('#chTk').value);if(!tk){$('#chNote').textContent='Type a ticker such as NVDA, or a company name NullEdge has seen.';return}chOpen(tk)};
+$('#chStar').onclick=()=>{if(!chTk)return;const f=S.chFav||[];S.chFav=f.includes(chTk)?f.filter(x=>x!==chTk):[...f,chTk];chRecRender();save()};
+$('#chRec').addEventListener('click',e=>{const b=e.target.closest('[data-chpick]');if(b)chOpen(b.dataset.chpick)});
 $('#chTk').addEventListener('keydown',e=>{if(e.key==='Enter')$('#chGo').click()});
 $('#chUndo').onclick=()=>{(S.draw[chTk]||[]).pop();chKeep=true;chRefresh(false);save()};
 $('#chClear').onclick=()=>{S.draw[chTk]=[];chKeep=true;chRefresh(false);save()};
