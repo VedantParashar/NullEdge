@@ -2,10 +2,11 @@
 // NullEdge local data server: free US stock prices, news and earnings dates for NullEdge,
 // run on your own computer by the Claude desktop app. No API keys, no dependencies (Node 18+).
 // Sources: Yahoo Finance daily chart (Nasdaq's quote pages when Yahoo refuses), Google News and Yahoo Finance RSS, Nasdaq earnings calendar.
+// Optional: with ALPACA_API_KEY and ALPACA_SECRET_KEY set, live quotes, intraday bars and an Alpaca PAPER account (never a live one).
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,7 +76,78 @@ async function priceOne(tk, from, to) {
     try { return { ...(await pricesOne(tk, from, to)), via: 'yahoo' }; }
     catch (e) { if (e.status === 429 || e.status === 401 || e.status === 403) yahooPausedUntil = Date.now() + 30 * 6e4; else if (e.status !== 404) throw e; }
   }
-  return pricesNasdaq(tk, from, to);
+  try { return await pricesNasdaq(tk, from, to); }
+  catch (e) { if (!ALPACA) throw e; } // last resort: Alpaca's daily bars (IEX only, so closes can differ by cents)
+  const rows = (await alpacaBars([tk], '1Day', from, addDays(to, 1)))[tk] || [];
+  if (!rows.length) throw new Error('no data');
+  return { currency: 'USD', exchange: 'US', us: true, type: '', name: '', rows: rows.map(r => ({ d: r.t.slice(0, 10), o: r.o, h: r.h, l: r.l, c: r.c })), dividends: [], splits: [], via: 'alpaca' };
+}
+
+// ---- Alpaca (optional): free IEX market data and a PAPER trading account; the trading address is fixed to paper ----
+const ALPACA = process.env.ALPACA_API_KEY && process.env.ALPACA_SECRET_KEY ? { 'APCA-API-KEY-ID': process.env.ALPACA_API_KEY, 'APCA-API-SECRET-KEY': process.env.ALPACA_SECRET_KEY } : null;
+const PAPER = 'https://paper-api.alpaca.markets', ADATA = 'https://data.alpaca.markets';
+async function alpaca(url, init = {}) {
+  if (!ALPACA) throw new Error('Alpaca is not set up: add ALPACA_API_KEY and ALPACA_SECRET_KEY to this server in claude_desktop_config.json, then restart Claude');
+  const r = await fetch(url, { ...init, headers: { ...ALPACA, Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(15000) });
+  const txt = await r.text();
+  let j = null; try { j = txt ? JSON.parse(txt) : null; } catch { /* plain-text error */ }
+  if (!r.ok) throw new Error(`Alpaca answered ${r.status}${r.status === 401 || r.status === 403 ? ' (check the keys are your PAPER keys)' : ''}: ${j?.message || txt.slice(0, 200)}`);
+  return j;
+}
+const tickList = (tickers, max) => [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, max);
+const BAR_TF = new Set(['1Min', '5Min', '15Min', '30Min', '1Hour', '1Day']);
+async function alpacaBars(tks, tf, start, end) {
+  const out = {}; let token = '';
+  for (let page = 0; page < 20; page++) {
+    const j = await alpaca(`${ADATA}/v2/stocks/bars?symbols=${encodeURIComponent(tks.join(','))}&timeframe=${tf}&start=${encodeURIComponent(start)}${end ? `&end=${encodeURIComponent(end)}` : ''}&feed=iex&adjustment=all&limit=10000${token ? `&page_token=${token}` : ''}`);
+    for (const [s, bars] of Object.entries(j?.bars || {})) (out[s] ||= []).push(...bars.map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v })));
+    if (!(token = j?.next_page_token)) break;
+  }
+  return out;
+}
+async function bars({ tickers, timeframe, from, to }) {
+  const tks = tickList(tickers, 30), tf = BAR_TF.has(timeframe) ? timeframe : '5Min';
+  if (!tks.length) throw new Error('give tickers, e.g. ["AAPL"]');
+  // free data ends 15 minutes ago for history requests; the latest bar comes from quotes
+  return { feed: 'iex', timeframe: tf, bars: await alpacaBars(tks, tf, DATE.test(from) ? from : today(), DATE.test(to) ? addDays(to, 1) : '') };
+}
+async function quotes({ tickers }) {
+  const tks = tickList(tickers, 120);
+  if (!tks.length) throw new Error('give tickers, e.g. ["AAPL","SPY"]');
+  const j = await alpaca(`${ADATA}/v2/stocks/snapshots?symbols=${encodeURIComponent(tks.join(','))}&feed=iex`), out = {};
+  for (const tk of tks) {
+    const s = j?.[tk];
+    out[tk] = s ? { price: s.latestTrade?.p ?? null, time: s.latestTrade?.t || '', bid: s.latestQuote?.bp ?? null, ask: s.latestQuote?.ap ?? null, open: s.dailyBar?.o ?? null, high: s.dailyBar?.h ?? null, low: s.dailyBar?.l ?? null, day: s.dailyBar?.t?.slice(0, 10) || '', prevClose: s.prevDailyBar?.c ?? null } : { error: 'no data' };
+  }
+  return { feed: 'iex', quotes: out };
+}
+const pick = (o, ks) => Object.fromEntries(ks.filter(k => o?.[k] != null).map(k => [k, o[k]]));
+const ORDER_KEYS = ['id', 'client_order_id', 'symbol', 'side', 'type', 'time_in_force', 'qty', 'notional', 'filled_qty', 'filled_avg_price', 'limit_price', 'stop_price', 'status', 'submitted_at', 'filled_at', 'canceled_at'];
+async function paperAccount() {
+  const [a, pos, ord] = await Promise.all([alpaca(`${PAPER}/v2/account`), alpaca(`${PAPER}/v2/positions`), alpaca(`${PAPER}/v2/orders?status=all&limit=100&direction=desc`)]);
+  return {
+    account: pick(a, ['currency', 'cash', 'equity', 'buying_power', 'status']),
+    positions: (pos || []).map(p => pick(p, ['symbol', 'qty', 'avg_entry_price', 'current_price', 'market_value', 'unrealized_pl'])),
+    orders: (ord || []).map(o => pick(o, ORDER_KEYS)),
+  };
+}
+async function paperOrder({ symbol, side, qty, notional, type, limit_price, stop_price, time_in_force, client_order_id }) {
+  const sym = String(symbol || '').toUpperCase();
+  if (!TICKER.test(sym)) throw new Error('symbol is not a ticker');
+  if (side !== 'buy' && side !== 'sell') throw new Error('side must be buy or sell');
+  const ty = type || 'market';
+  if (!['market', 'limit', 'stop', 'stop_limit'].includes(ty)) throw new Error('type must be market, limit, stop or stop_limit');
+  const pos = v => v != null && Number.isFinite(+v) && +v > 0;
+  if (pos(qty) === pos(notional)) throw new Error('give qty or notional (dollars), not both');
+  if (ty.includes('limit') && !pos(limit_price)) throw new Error('a limit order needs limit_price');
+  if (ty.startsWith('stop') && !pos(stop_price)) throw new Error('a stop order needs stop_price');
+  const body = { symbol: sym, side, type: ty, time_in_force: ['day', 'gtc'].includes(time_in_force) ? time_in_force : 'day', ...(pos(qty) ? { qty: String(qty) } : { notional: String(notional) }), ...(pos(limit_price) ? { limit_price: String(limit_price) } : {}), ...(pos(stop_price) ? { stop_price: String(stop_price) } : {}), ...(client_order_id ? { client_order_id: String(client_order_id).slice(0, 48) } : {}) };
+  return { order: pick(await alpaca(`${PAPER}/v2/orders`, { method: 'POST', body: JSON.stringify(body) }), ORDER_KEYS) };
+}
+async function paperCancel({ id }) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) throw new Error('give the order id');
+  await alpaca(`${PAPER}/v2/orders/${id}`, { method: 'DELETE' });
+  return { canceled: id };
 }
 async function prices({ tickers, from, to }) {
   const tks = [...new Set((Array.isArray(tickers) ? tickers : [tickers]).map(t => String(t || '').toUpperCase().trim()))].filter(t => TICKER.test(t)).slice(0, 120);
@@ -164,6 +236,7 @@ async function earnings({ tickers, days }) {
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
 
 // ---- MCP over stdio: newline-delimited JSON-RPC ----
+const RO = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const TOOLS = [
   { name: 'prices', description: 'Daily OHLC prices for US stocks and ETFs, with dividends, splits, currency and exchange. Returns {tickers:{TICKER:{currency,exchange,us,name,rows:[{d,o,h,l,c}],dividends,splits}|{error}}}.',
     inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 120 tickers, e.g. ["AAPL","SPY"]' }, from: { type: 'string', description: 'YYYY-MM-DD, default 90 days ago' }, to: { type: 'string', description: 'YYYY-MM-DD, default today' } }, required: ['tickers'] }, run: prices },
@@ -171,9 +244,19 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'One ticker; omit (and tickers) for market news' }, tickers: { type: 'array', items: { type: 'string' }, description: 'Many tickers at once (up to 120)' }, name: { type: 'string', description: 'Company name for ticker, improves matching' }, names: { type: 'object', description: 'Company names by ticker, for tickers' }, date: { type: 'string', description: 'YYYY-MM-DD, default today' }, limit: { type: 'number', description: 'Items, per ticker when using tickers' } } }, run: news },
   { name: 'earnings', description: 'Upcoming earnings dates for the given tickers over the next N days (default 45; the first call takes a few seconds, later calls are cached). Returns {earnings:[{ticker,date,time}]}.',
     inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' } }, days: { type: 'number' } }, required: ['tickers'] }, run: earnings },
+  { name: 'quotes', description: 'Live US stock quotes from Alpaca (IEX feed; needs Alpaca keys). Returns {quotes:{TICKER:{price,time,bid,ask,open,high,low,day,prevClose}|{error}}}.',
+    inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 120 tickers' } }, required: ['tickers'] }, run: quotes },
+  { name: 'bars', description: 'Intraday price bars from Alpaca (IEX feed; needs Alpaca keys). Returns {bars:{TICKER:[{t,o,h,l,c,v}]}}, t in UTC.',
+    inputSchema: { type: 'object', properties: { tickers: { type: 'array', items: { type: 'string' }, description: 'Up to 30 tickers' }, timeframe: { type: 'string', enum: [...BAR_TF], description: 'Default 5Min' }, from: { type: 'string', description: 'YYYY-MM-DD, default today' }, to: { type: 'string', description: 'YYYY-MM-DD, default now' } }, required: ['tickers'] }, run: bars },
+  { name: 'paper_account', description: 'Your Alpaca PAPER account: cash, equity, positions and the last 100 orders. Returns {account,positions,orders}.',
+    inputSchema: { type: 'object', properties: {} }, run: paperAccount },
+  { name: 'paper_order', description: 'Place an order in your Alpaca PAPER account (simulated money only; this server never trades a live account). Returns {order}.',
+    inputSchema: { type: 'object', properties: { symbol: { type: 'string' }, side: { type: 'string', enum: ['buy', 'sell'] }, qty: { type: 'number', description: 'Shares; or use notional' }, notional: { type: 'number', description: 'Dollars, market orders only' }, type: { type: 'string', enum: ['market', 'limit', 'stop', 'stop_limit'] }, limit_price: { type: 'number' }, stop_price: { type: 'number' }, time_in_force: { type: 'string', enum: ['day', 'gtc'] }, client_order_id: { type: 'string', description: 'Your tag, e.g. which bot placed it' } }, required: ['symbol', 'side'] },
+    run: paperOrder, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  { name: 'paper_cancel', description: 'Cancel an open order in your Alpaca PAPER account. Returns {canceled}.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Order id from paper_account or paper_order' } }, required: ['id'] },
+    run: paperCancel, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
 ];
-// every tool only reads public web pages, so tell Claude: the desktop app then runs them without asking each time
-const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const send = msg => process.stdout.write(JSON.stringify(msg) + '\n');
 async function handle(msg) {
   const { id, method, params } = msg;
@@ -181,7 +264,7 @@ async function handle(msg) {
   try {
     if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'nulledge-data', version: VERSION } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
-    if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(({ run, ...t }) => ({ ...t, annotations: ANNOTATIONS })) } });
+    if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(({ run, annotations, ...t }) => ({ ...t, annotations: annotations || RO })) } });
     if (method === 'tools/call') {
       const tool = TOOLS.find(t => t.name === params?.name);
       if (!tool) return send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'unknown tool ' + params?.name } });
@@ -192,4 +275,4 @@ async function handle(msg) {
   } catch (e) { send({ jsonrpc: '2.0', id, error: { code: -32603, message: String(e.message || e) } }); }
 }
 createInterface({ input: process.stdin }).on('line', line => { if (!line.trim()) return; let m; try { m = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); } handle(m); });
-process.stderr.write(`nulledge-data ${VERSION} ready\n`);
+process.stderr.write(`nulledge-data ${VERSION} ready${ALPACA ? ' (Alpaca paper on)' : ''}\n`);
