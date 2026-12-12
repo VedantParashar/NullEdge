@@ -200,6 +200,9 @@ Rules they follow:
     Yahoo refuses a home connection), headlines from Google News and
     Yahoo Finance, earnings dates from Nasdaq's calendar. No account, key
     or credits. Works while NullEdge is open in the Claude desktop app.
+    Optional Alpaca paper keys (free, any country) add live quotes,
+    intraday bars (IEX feed), a last-resort daily price source, and
+    orders in an Alpaca PAPER account; the server never trades a live one.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a
