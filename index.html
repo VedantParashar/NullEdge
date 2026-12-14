@@ -134,7 +134,7 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <div class="card">
   <h2>Log a trade</h2>
   <textarea id="nl" placeholder="e.g. SNDK 90 put expiring 11 Dec, paid 7.42, stock at 89.66, €20"></textarea>
-  <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="shot">Read a screenshot</button><input type="file" id="shotIn" accept="image/*" hidden><button class="ghost" id="manual">Fill in by hand</button></div>
+  <div class="row" style="margin-top:8px"><button id="parse">Turn into trade</button><button class="ghost" id="shot">Read screenshots</button><input type="file" id="shotIn" accept="image/*" multiple hidden><button class="ghost" id="manual">Fill in by hand</button></div>
   <p class="note" id="nlNote">Type it, upload a broker screenshot, or fill it in. Nothing is saved until you check the preview.</p>
   <div id="form" hidden style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
     <div id="fWarn"></div>
@@ -1021,11 +1021,12 @@ JSON: {"ticker":string|null,"legs":[{"kind":${short?'"call"|"put"':'"stock"|"cal
   finally{alpQueue();render();save()}}
 // screenshot → same preview form as typed trades; nothing saves until you confirm
 $('#shot').onclick=()=>$('#shotIn').click();
-$('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+// one position often needs two screens (XTB: the top with strike and expiry, the bottom with open time), so up to 3 are read together
+$('#shotIn').onchange=async e=>{const fs=[...e.target.files].slice(0,3);e.target.value='';if(!fs.length)return;
   const lim=await sample.limits?.().catch(()=>null);if(lim&&!lim.images){$('#nlNote').textContent='Reading images isn\u2019t available in this view. Type the trade instead.';return}
-  let img=f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
-    c.getContext('2d').drawImage(bm,0,0,c.width,c.height);img=await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){}
-  const j=await ask($('#shot'),`This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history. Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
+  const imgs=await Promise.all(fs.map(async f=>{try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+    c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){return f}}));
+  const j=await ask($('#shot'),`${imgs.length>1?`These ${imgs.length} screenshots are from a broker app (e.g. XTB, Trade Republic, IBKR) and show the SAME position, scrolled to different parts: combine what they show into one trade.`:'This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history.'} Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
 {"ticker":"TSLA","underlying":number|null,"stake":number|null,"contracts":number|null,"openDate":"YYYY-MM-DD"|null,"openTime":"HH:MM:SS"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM:SS"}|null,"account":"demo"|"real"|null,"warnings":[string]}
 Read carefully:
 - Position screens usually don't show the stock price: then underlying is null. That is normal, not a warning.
@@ -1040,7 +1041,7 @@ Read carefully:
 - Expiry like "11 December 2026 (7 days)" → "2026-12-11".
 - account = "demo" if the screen says DEMO, Demo account or paper/virtual trading; "real" if it clearly says Real/Live account; otherwise null.
 - A CLOSED position or history entry shows a "Close price" and "Close time": set closed = {price: close price per share, date and time of the close as shown}. Otherwise closed = null. "Open price" stays the premium.
-- warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:[img]});
+- warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:imgs});
   if(!j)return;const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
   // a screenshot of a closed position closes your matching open trade instead of logging a new one
   let shotClose=null;const cp=num(j.closed?.price),cd=/^\d{4}-\d{2}-\d{2}$/.test(j.closed?.date)?j.closed.date:null;
@@ -1057,6 +1058,8 @@ Read carefully:
   const fx0=num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):S.cfg.fx,c0=num(j.contracts),p0=num((Array.isArray(j.legs)?j.legs:[]).find(l=>l?.kind==='call'||l?.kind==='put')?.premium);
   let stake=num(j.stake);if(!(stake>0)&&c0>0&&p0>0){stake=+(c0*100*p0*fx0).toFixed(2);extra.push(`Stake €${stake} = ${c0} contract × 100 × $${p0} × ${fx0}.`)}
   const oAt=od&&hhmm(j.openTime)?new Date(od+'T'+hhmm(j.openTime)).getTime():null;
+  const o0=(Array.isArray(j.legs)?j.legs:[]).find(l=>l?.kind==='call'||l?.kind==='put');
+  if(o0&&(num(o0.strike)==null||!o0.expiry))extra.push('Strike or expiry not on the screenshot. Pick it together with a screenshot of the top of the position (Buy Call, date, strike).');
   if(!oAt&&od===today())extra.push('Open time not visible on the screenshot, so it uses now. Scroll until “Open time” shows and drop it again for the right entry price.');
   if(shotClose)extra.unshift(`This position is already closed: saving logs it and closes it at $${shotClose.P}.`);
   openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
