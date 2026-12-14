@@ -312,3 +312,5 @@ Honest limits:
   the exact open time, and a closed position you never logged is saved
   and closed in one step at the close price.
   Up to 3 screenshots of one position are read together and combined.
+  The entry stock price (and the S&P twin's) is the minute price at the
+  screenshot's open time, so the option's implied volatility is right.

@@ -863,7 +863,7 @@ function legRow(l,i){return `<div class="leg" data-i="${i}"><select data-k="kind
   <button class="ghost" data-rm="${i}" aria-label="Remove leg">×</button></div>`}
 const drawLegs=()=>{$('#legs').innerHTML=legs.map(legRow).join('');preview()};
 function buildDraft(){const tk=$('#fT').value.trim().toUpperCase(),S0=+$('#fS').value,stake=+$('#fK').value;if(!(S0>0))return null;
-  const od=$('#fD').value&&$('#fD').value<today()?$('#fD').value:today(),at=od<today()?nyAt(od,570):Date.now(),fx=+$('#fFx').value>0?+$('#fFx').value:S.cfg.fx;
+  const od=$('#fD').value&&$('#fD').value<today()?$('#fD').value:today(),at=shot?.at&&fmtD(new Date(shot.at))===od?shot.at:od<today()?nyAt(od,570):Date.now(),fx=+$('#fFx').value>0?+$('#fFx').value:S.cfg.fx;
   return {tk,S0,stake,od,at,fx,L:legs.map(l=>{const exp=l.exp||nextFri(addDays(7)),K=l.kind==='stock'?0:(l.K||atm(S0));if(l.kind==='stock')return mkLeg('stock',l.side,0,exp,S0,0,at);
     if(l.prem>0)return {kind:l.kind,side:l.side,K,exp,prem:l.prem,iv:l.vol>0?l.vol/100:impliedVol(l.kind,l.prem,S0,K,yrsAt(exp,at))};return mkLeg(l.kind,l.side,K,exp,S0,l.vol>0?l.vol/100:neutralVol(tk,exp),at)})}}
 function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])],ftk=$('#fT').value.trim().toUpperCase();if(S.bad?.[ftk])w.unshift(badMsg(ftk)+' Its price feed is not in US dollars.');
@@ -896,8 +896,9 @@ document.addEventListener('click',e=>{const f=e.target.closest('[data-facct]');i
   const sa=e.target.closest('[data-setacct]');if(sa){const t=S.trades.find(x=>x.id===sa.dataset.id);if(t){t.acct=sa.dataset.setacct;render();save()}}});$('#cancel').onclick=()=>$('#form').hidden=true;
 $('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.length){$('#fSum').textContent='Fill in ticker, stock price, stake and at least one leg.';return}
   const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,fx:d.fx,opened:d.od,openedAt:d.at,thesis:$('#fTh').value.trim(),legs:d.L,loggedAt:Date.now(),...($('#fSrc').value==='me'?{acct:fAcct}:{})};if(t.acct)S.lastAcct=t.acct;
-  if(shot?.at&&fmtD(new Date(shot.at))===d.od)t.openedAt=shot.at;
-  S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));if(!S.watch.includes(d.tk))S.watch.push(d.tk);
+  S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));
+  // the S&P twin starts at SPY's minute price at the same moment
+  if(shot?.spy&&t.openedAt===shot.at){const c=S.trades.find(x=>x.parent===t.id&&x.src==='spy');if(c){c.S0=shot.spy;c.legs[0].prem=shot.spy;delete c.pending;delete c.fillAt}}if(!S.watch.includes(d.tk))S.watch.push(d.tk);
   if(shot?.close&&t.src==='me'&&shot.close.at>=tOpen(t))closeMine(t,shot.close.P,shot.close.at);shot=null;
   if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
 
@@ -1050,6 +1051,10 @@ Read carefully:
     const at=Math.min(new Date(cd+'T'+(hhmm(j.closed.time)||'16:00')).getTime(),Date.now());if(m&&!(at>=tOpen(m))){$('#nlNote').textContent='The close time on this screenshot is before the trade opened. Use “Log your exit” on the trade instead.';return}
     if(!m)shotClose={P:cp,at};else{
     closeMine(m,cp,at);render();save();$('#nlNote').textContent=`Closed your ${legLabel(m)} at $${cp} on ${shortD(cd)}: ${eur(pl(m)?.net)}. It’s now under Trades.`;return}}
+  const hm0=hhmm(j.openTime),oT=od&&hm0?new Date(od+'T'+hm0).getTime():null;let spyAt=null;
+  if(tk&&oT&&mcp&&Date.now()-oT<6*864e5)try{const r=await callL('bars',{tickers:[tk,'SPY'],timeframe:'1Min',from:od});
+    const at=x=>{const b=(pj(r)?.bars?.[x]||[]).filter(y=>y.c>0&&Date.parse(y.t)<=oT).at(-1);return b&&oT-Date.parse(b.t)<36e5?b.c:null};
+    if(!r?.isError){const p=at(tk);if(!S0&&p){S0=p;extra.push(`Stock price $${p} = ${tk} at ${hm0.slice(0,5)} (minute price).`)}spyAt=at('SPY')}}catch(e){}
   // position screens hide the stock price: take the close on the open date from the data source, else the latest price
   if(!S0&&tk){if(mcp&&!S.hist[tk]?.some(h=>h.d===od)){if(!S.watch.includes(tk))S.watch.push(tk);$('#nlNote').textContent='Fetching '+tk+' prices for the entry price…';await $('#refresh').onclick()}
     const h=(S.hist[tk]||[]).find(x=>x.d===od);if(h){S0=h.c;extra.push(`Stock price ${S0} = ${tk} close on ${od} (not on screen).`)}
@@ -1062,7 +1067,7 @@ Read carefully:
   if(o0&&(num(o0.strike)==null||!o0.expiry))extra.push('Strike or expiry not on the screenshot. Pick it together with a screenshot of the top of the position (Buy Call, date, strike).');
   if(!oAt&&od===today())extra.push('Open time not visible on the screenshot, so it uses now. Scroll until “Open time” shows and drop it again for the right entry price.');
   if(shotClose)extra.unshift(`This position is already closed: saving logs it and closes it at $${shotClose.P}.`);
-  openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
+  openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose,spy:spyAt},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
     legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
     ['Read from a screenshot: check the fields before saving.',...extra,...(Array.isArray(j.warnings)?j.warnings:[]).slice(0,3).map(String)])};
 let draftRule=null;
