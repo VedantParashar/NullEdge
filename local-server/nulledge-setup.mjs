@@ -57,13 +57,17 @@ writeFileSync(PLIST, `<?xml version="1.0" encoding="UTF-8"?>
   <key>StandardOutPath</key><string>${x(LOG)}</string>
 </dict></plist>
 `);
+// stop an older copy and wait until launchd has really let it go; starting again too early fails quietly
 run('launchctl', ['bootout', `gui/${UID}/${LABEL}`]);
-run('launchctl', ['bootstrap', `gui/${UID}`, PLIST]);
+const loaded = () => !/Could not find service|not find/i.test(run('launchctl', ['print', `gui/${UID}/${LABEL}`]));
+for (let i = 0; i < 20 && loaded(); i++) await new Promise(r => setTimeout(r, 500));
+const boot = run('launchctl', ['bootstrap', `gui/${UID}`, PLIST]).trim();
 let up = false;
-for (let i = 0; i < 20 && !up; i++) { await new Promise(r => setTimeout(r, 500)); try { up = (await fetch(`http://127.0.0.1:${env.NULLEDGE_PORT}/health`)).ok; } catch { /* still starting */ } }
+for (let i = 0; i < 40 && !up; i++) { await new Promise(r => setTimeout(r, 500)); try { up = (await fetch(`http://127.0.0.1:${env.NULLEDGE_PORT}/health`)).ok; } catch { /* still starting */ } }
 if (!up) {
   let tail = ''; try { tail = readFileSync(LOG, 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { /* no log yet */ }
-  say(`✗ The server did not start. Last lines of ${LOG}:\n${tail || '(empty)'}`); process.exit(1);
+  const st = run('launchctl', ['print', `gui/${UID}/${LABEL}`]).split('\n').filter(l => /state =|pid =|last exit/.test(l)).map(l => l.trim()).join(', ');
+  say(`✗ The server did not answer on 127.0.0.1:${env.NULLEDGE_PORT}.${boot ? '\nlaunchctl: ' + boot : ''}${st ? '\nlaunchd: ' + st : ''}\nLast lines of ${LOG}:\n${tail || '(empty)'}`); process.exit(1);
 }
 const t = await (await fetch(`http://127.0.0.1:${env.NULLEDGE_PORT}/mcp/${env.NULLEDGE_TOKEN}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json().catch(() => null);
 say(`✓ Server running at login on this Mac (${t?.result?.tools?.length || 0} tools)`);
