@@ -1,5 +1,5 @@
 // self-check: a scheduled-run spread is refused with its SPY twin; an existing post-rule spread is voided, an older one kept
-const fs=require('fs'),src=fs.readFileSync(__dirname+"/../index.html"','utf8');
+const fs=require("fs"),src=fs.readFileSync(__dirname+"/../index.html","utf8");
 const pick=n=>src.match(new RegExp('^(?:const|function) '+n+'[^\\n]*(?:\\n(?!const |function |async |let )[^\\n]*)*','m'))[0];
 const code=['notBuyOnly','BUYONLY_AT','voidSpreads','applyInbox'].map(pick).join('\n');
 const S={trades:[{id:'old',src:'c:opus7',openedAt:Date.UTC(2026,11,14,10),legs:[{side:1},{side:-1}]},{id:'nke',src:'c:opus7',openedAt:Date.UTC(2026,11,14,14,50),legs:[{side:1},{side:-1}]},{id:'tw',parent:'nke',src:'spy',legs:[{side:1}]}],runs:[],watch:[],inboxDone:[]};
