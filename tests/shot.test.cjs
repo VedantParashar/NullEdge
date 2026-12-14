@@ -7,16 +7,16 @@ js=js.replace('const $=s=>document.querySelector(s);','const _els={};const $=s=>
 const before=js.length;
 js=js.replace(/render\(\);view\(location.hash.slice\(1\)\);\n}$/,`render();loaded=true;
 (async()=>{await new Promise(r=>setTimeout(r,50));const od=addDays(-1);S.px.JPM={c:301,prev:302,d:today()};
-  sample={json:async()=>({ticker:'JPM',underlying:null,stake:null,contracts:0.05,openDate:od,openTime:'16:34',fx:0.93027,thesis:'',
-    legs:[{kind:'put',side:'long',strike:300,expiry:addDays(3),premium:4.812}],closed:{price:6.484,date:od,time:'18:14'},account:null,warnings:[]}),limits:async()=>({images:true})};
+  sample={json:async()=>({ticker:'JPM',underlying:null,stake:null,contracts:0.05,openDate:od,openTime:'16:34:28',fx:0.93027,thesis:'',
+    legs:[{kind:'put',side:'long',strike:300,expiry:addDays(3),premium:4.812}],closed:{price:6.484,date:od,time:'18:14:05'},account:null,warnings:[]}),limits:async()=>({images:true})};
   await $('#shotIn').onchange({target:{files:[{}],value:''}});
   $('#save').onclick();
   const t=S.trades.find(x=>x.src==='me'&&x.ticker==='JPM');
   if(!t)throw new Error('not logged: '+$('#nlNote').textContent+' | '+$('#fSum').textContent);
-  const want=new Date(od+'T16:34').getTime();
+  const want=new Date(od+'T16:34:28').getTime();
   if(t.openedAt!==want)throw new Error('open time '+new Date(t.openedAt).toISOString());
   if(Math.abs(t.stake-22.38)>0.01)throw new Error('stake '+t.stake);
-  if(t.closed?.S==null&&t.closed?.V==null||t.closed.at!==new Date(od+'T18:14').getTime())throw new Error('not closed '+JSON.stringify(t.closed));
+  if(t.closed?.S==null&&t.closed?.V==null||t.closed.at!==new Date(od+'T18:14:05').getTime())throw new Error('not closed '+JSON.stringify(t.closed));
   console.log('shot ok: stake',t.stake,'closed',JSON.stringify(t.closed),'net',pl(t).net.toFixed(2));
 })().catch(e=>{console.error(e);process.exit(1)});
 }`);

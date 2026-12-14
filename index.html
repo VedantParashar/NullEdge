@@ -884,6 +884,8 @@ function preview(){const d=buildDraft(),w=[...(window.parseWarn||[])],ftk=$('#fT
 $('#form').addEventListener('input',e=>{const lg=e.target.closest('.leg');if(lg){const i=+lg.dataset.i,k=e.target.dataset.k;if(k)legs[i][k]=k==='side'?+e.target.value:['K','prem','vol'].includes(k)?(e.target.value===''?null:+e.target.value):e.target.value}preview()});
 $('#legs').addEventListener('click',e=>{if(e.target.dataset.rm!=null){legs.splice(+e.target.dataset.rm,1);drawLegs()}});
 let fAcct='practice';const drawAcct=()=>{for(const b of document.querySelectorAll('[data-facct]'))b.setAttribute('aria-pressed',b.dataset.facct===fAcct)};
+// broker clock times come with or without seconds (XTB: 15:49:06)
+const hhmm=v=>{const m=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(v||'').trim());return m&&+m[1]<24&&+m[2]<60?`${m[1].padStart(2,'0')}:${m[2]}:${m[3]||'00'}`:null};
 let shot=null; // from a screenshot: exact open time and, for a closed position, its exit
 function openForm(d,warn=[]){window.parseWarn=warn;shot=d.shot||null;$('#form').hidden=false;fAcct=d.acct||S.lastAcct||'practice';drawAcct();$('#fT').value=d.ticker||'';$('#fS').value=d.S0??(d.ticker&&px(d.ticker))??'';$('#fK').value=d.stake||S.stake;$('#fTh').value=d.thesis||'';$('#fSrc').value=d.src||'me';$('#fD').value=d.od||today();$('#fFx').value=d.fx||S.cfg.fx;
   legs=d.legs?.length?d.legs:[{kind:'call',side:1,exp:nextFri(addDays(7))}];drawLegs();$('#form').scrollIntoView({block:'nearest'})}
@@ -1024,7 +1026,7 @@ $('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   let img=f;try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
     c.getContext('2d').drawImage(bm,0,0,c.width,c.height);img=await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){}
   const j=await ask($('#shot'),`This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history. Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
-{"ticker":"TSLA","underlying":number|null,"stake":number|null,"contracts":number|null,"openDate":"YYYY-MM-DD"|null,"openTime":"HH:MM"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM"}|null,"account":"demo"|"real"|null,"warnings":[string]}
+{"ticker":"TSLA","underlying":number|null,"stake":number|null,"contracts":number|null,"openDate":"YYYY-MM-DD"|null,"openTime":"HH:MM:SS"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM:SS"}|null,"account":"demo"|"real"|null,"warnings":[string]}
 Read carefully:
 - Position screens usually don't show the stock price: then underlying is null. That is normal, not a warning.
 - If the product is not a US-listed option on 100 shares (a warrant, knock-out, turbo, certificate, CFD or other European product, often priced in EUR with a ratio such as 0.1), say so as the FIRST warning, e.g. "This is a knock-out certificate, not a US option: NullEdge values it as a standard option, so the numbers may not match your broker."
@@ -1044,7 +1046,7 @@ Read carefully:
   let shotClose=null;const cp=num(j.closed?.price),cd=/^\d{4}-\d{2}-\d{2}$/.test(j.closed?.date)?j.closed.date:null;
   if(cp!=null&&cd&&tk){const L=(Array.isArray(j.legs)?j.legs:[]).filter(l=>l?.kind==='call'||l?.kind==='put');
     const m=S.trades.find(t=>t.src==='me'&&(!t.closed||t.closed.auto)&&!t.void&&t.ticker===tk&&t.legs.filter(isOpt).length===L.length&&L.every(l=>t.legs.some(x=>isOpt(x)&&x.kind===l.kind&&(num(l.strike)==null||Math.abs(x.K-num(l.strike))<.01)&&(!l.expiry||x.exp===l.expiry))));
-    const at=Math.min(new Date(cd+'T'+(/^\d{2}:\d{2}$/.test(j.closed.time)?j.closed.time:'16:00')).getTime(),Date.now());if(m&&!(at>=tOpen(m))){$('#nlNote').textContent='The close time on this screenshot is before the trade opened. Use “Log your exit” on the trade instead.';return}
+    const at=Math.min(new Date(cd+'T'+(hhmm(j.closed.time)||'16:00')).getTime(),Date.now());if(m&&!(at>=tOpen(m))){$('#nlNote').textContent='The close time on this screenshot is before the trade opened. Use “Log your exit” on the trade instead.';return}
     if(!m)shotClose={P:cp,at};else{
     closeMine(m,cp,at);render();save();$('#nlNote').textContent=`Closed your ${legLabel(m)} at $${cp} on ${shortD(cd)}: ${eur(pl(m)?.net)}. It’s now under Trades.`;return}}
   // position screens hide the stock price: take the close on the open date from the data source, else the latest price
@@ -1054,7 +1056,7 @@ Read carefully:
     else extra.push('Stock price at entry not on screen: type it in.')}
   const fx0=num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):S.cfg.fx,c0=num(j.contracts),p0=num((Array.isArray(j.legs)?j.legs:[]).find(l=>l?.kind==='call'||l?.kind==='put')?.premium);
   let stake=num(j.stake);if(!(stake>0)&&c0>0&&p0>0){stake=+(c0*100*p0*fx0).toFixed(2);extra.push(`Stake €${stake} = ${c0} contract × 100 × $${p0} × ${fx0}.`)}
-  const oAt=od&&/^\d{2}:\d{2}$/.test(j.openTime)?new Date(od+'T'+j.openTime).getTime():null;
+  const oAt=od&&hhmm(j.openTime)?new Date(od+'T'+hhmm(j.openTime)).getTime():null;
   if(!oAt&&od===today())extra.push('Open time not visible on the screenshot, so it uses now. Scroll until “Open time” shows and drop it again for the right entry price.');
   if(shotClose)extra.unshift(`This position is already closed: saving logs it and closes it at $${shotClose.P}.`);
   openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
