@@ -4,14 +4,16 @@
 // It (1) writes nulledge.env next to the server with your Alpaca keys and a secret token,
 // (2) starts the server at login with launchd, and (3) asks Tailscale Funnel to give it an https address.
 // Your keys never leave this Mac. Undo: node nulledge-setup.mjs --remove
-import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync, rmSync, copyFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
-const HERE = dirname(fileURLToPath(import.meta.url)), SERVER = join(HERE, 'nulledge-data.mjs'), ENV = join(HERE, 'nulledge.env');
+// macOS blocks background programs from Documents, Desktop and Downloads, so the always-on copy runs from Application Support
+const HERE = dirname(fileURLToPath(import.meta.url)), SRC = join(HERE, 'nulledge-data.mjs');
+const APP = join(homedir(), 'Library/Application Support/NullEdge'), SERVER = join(APP, 'nulledge-data.mjs'), ENV = join(APP, 'nulledge.env');
 const LABEL = 'com.nulledge.data', PLIST = join(homedir(), 'Library/LaunchAgents', LABEL + '.plist'), LOG = join(homedir(), 'Library/Logs/nulledge-data.log');
 const PORT = 8787, UID = process.getuid(), say = (...a) => console.log(...a);
 // stdout and stderr together; a command that waits (Tailscale asking for approval) is stopped after 45 s
@@ -20,14 +22,16 @@ const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', 
 if (process.platform !== 'darwin') { say('This setup is for macOS.'); process.exit(1); }
 if (process.argv.includes('--remove')) {
   run('launchctl', ['bootout', `gui/${UID}/${LABEL}`]); if (existsSync(PLIST)) rmSync(PLIST);
-  say('Stopped the always-on server and removed it from login. nulledge.env is kept; delete it yourself if you like.');
+  say(`Stopped the always-on server and removed it from login. Its copy and settings stay in ${APP}; delete that folder if you like.`);
   say('To close the Tailscale address too: tailscale funnel --https=443 off'); process.exit(0);
 }
-if (!existsSync(SERVER)) { say(`nulledge-data.mjs is not next to this file (${HERE}). Put both in the same folder.`); process.exit(1); }
+if (!existsSync(SRC)) { say(`nulledge-data.mjs is not next to this file (${HERE}). Put both in the same folder.`); process.exit(1); }
+mkdirSync(APP, { recursive: true });
+copyFileSync(SRC, SERVER); // running setup again also installs a newer server
 
 // 1) settings: keep an existing token, take the Alpaca keys from the Claude desktop config
 const env = {};
-if (existsSync(ENV)) for (const l of readFileSync(ENV, 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/); if (m) env[m[1]] = m[2]; }
+for (const f of [join(HERE, 'nulledge.env'), ENV]) if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/); if (m) env[m[1]] = m[2]; }
 try {
   const cfg = JSON.parse(readFileSync(join(homedir(), 'Library/Application Support/Claude/claude_desktop_config.json'), 'utf8'));
   const e = Object.values(cfg.mcpServers || {}).find(s => String(s?.args || '').includes('nulledge-data'))?.env || {};
@@ -57,7 +61,10 @@ run('launchctl', ['bootout', `gui/${UID}/${LABEL}`]);
 run('launchctl', ['bootstrap', `gui/${UID}`, PLIST]);
 let up = false;
 for (let i = 0; i < 20 && !up; i++) { await new Promise(r => setTimeout(r, 500)); try { up = (await fetch(`http://127.0.0.1:${env.NULLEDGE_PORT}/health`)).ok; } catch { /* still starting */ } }
-if (!up) { say(`✗ The server did not start. Its log: ${LOG}`); process.exit(1); }
+if (!up) {
+  let tail = ''; try { tail = readFileSync(LOG, 'utf8').trim().split('\n').slice(-8).join('\n'); } catch { /* no log yet */ }
+  say(`✗ The server did not start. Last lines of ${LOG}:\n${tail || '(empty)'}`); process.exit(1);
+}
 const t = await (await fetch(`http://127.0.0.1:${env.NULLEDGE_PORT}/mcp/${env.NULLEDGE_TOKEN}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) })).json().catch(() => null);
 say(`✓ Server running at login on this Mac (${t?.result?.tools?.length || 0} tools)`);
 

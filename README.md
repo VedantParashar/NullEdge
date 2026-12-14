@@ -63,7 +63,7 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 
 The desktop-only server can't be reached from the Claude iPhone app. `nulledge-setup.mjs` makes the same server always on and gives it a private https address:
 
-1. Put `nulledge-setup.mjs` next to `nulledge-data.mjs` and run `node ~/Documents/CLAUDE/nulledge-setup.mjs` in Terminal. It writes `nulledge.env` (your Alpaca keys, copied from the Claude desktop config, plus a random secret token; the file stays on your Mac and is git-ignored) and starts the server at login with launchd, on 127.0.0.1:8787 only.
+1. Put `nulledge-setup.mjs` next to `nulledge-data.mjs` and run `node ~/Documents/CLAUDE/nulledge-setup.mjs` in Terminal. It copies the server to `~/Library/Application Support/NullEdge` (macOS doesn't let background programs read Documents), writes `nulledge.env` there (your Alpaca keys, copied from the Claude desktop config, plus a random secret token; it stays on your Mac and is git-ignored) and starts the server at login with launchd, on 127.0.0.1:8787 only. Run it again after updating `nulledge-data.mjs` to install the new version.
 2. Install Tailscale (free), sign in, and run the setup again. It turns on Tailscale Funnel and prints your connector URL, `https://<your-mac>.<tailnet>.ts.net/mcp/<secret>`. The first time, Tailscale asks you to approve Funnel with a link.
 3. In Claude: Settings → Connectors → Add custom connector, name it exactly **NullEdge Data**, paste the URL.
 4. Keep the Mac awake: System Settings → Battery → Options → "Prevent automatic sleeping when the display is off" (on power).
