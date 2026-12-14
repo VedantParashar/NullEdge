@@ -237,6 +237,8 @@ Rules they follow:
     and logged, so every bot trade can be copied on XTB.
     NullEdge also refuses spreads arriving from scheduled runs, and voids
     any open bot spread opened after the rule (14 Dec 2026, 15:45 Berlin).
+  - If Claude itself fails to answer a bot (upstream_error, overloaded),
+    NullEdge retries once, then says it was Claude, not the price data.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a

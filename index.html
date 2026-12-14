@@ -923,7 +923,10 @@ function shortExp(tk,days){let d=addDays(days);if(DAILY.includes(tk)){while(!tra
 const expFor=days=>days>45?thirdFri(addDays(days)):nextFri(addDays(days));
 // ask one specific model; parse JSON ourselves so we can record which model actually answered
 async function askModel(m,prompt){const [,model,tier]=MODELS[m],p=prompt+'\nOutput exactly one JSON object and nothing else: no prose, no markdown, no code fences.';
-  const r=await sample(p,{model,modelTier:tier});const mm=String(r.text||'').match(/\{[\s\S]*\}/);if(!mm)throw {message:MODELS[m][0]+' did not reply with JSON.'};return {j:JSON.parse(mm[0]),applied:r.modelApplied||null}}
+  // Claude's own hiccups (upstream_error, overloaded) get one retry, then a message naming Claude, not a data source
+  let r;for(let i=0;;i++)try{r=await sample(p,{model,modelTier:tier});break}catch(e){if(['rate_limited','not_granted','need'].includes(e?.code))throw e;
+    if(i<1&&['upstream_error','overloaded','server_unavailable','timeout'].includes(e?.code))continue;throw {message:`Claude (${MODELS[m][0]}) didn't answer (${e?.code||e?.message||'error'}). That's on Claude's side, not your price data; try again in a few minutes.`}}
+  const mm=String(r.text||'').match(/\{[\s\S]*\}/);if(!mm)throw {message:MODELS[m][0]+' did not reply with JSON.'};return {j:JSON.parse(mm[0]),applied:r.modelApplied||null}}
 const MAXPOS=6;
 // a bot's spendable cash: its bankroll plus realised P&L, minus the stakes its open trades tie up
 function botCash(src){let c=S.cfg.botBank;for(const t of S.trades)if(t.src===src&&!t.void)c+=t.closed?(pl(t)?.net||0):-t.stake;return c}
