@@ -232,6 +232,9 @@ Rules they follow:
     run as a batch in the inbox doc. NullEdge applies each batch once
     when opened or on Refresh prices. Needs the Mac link pasted under
     More -> Prices (kept out of backups) and NullEdge kept private.
+  - Bots are buy-only, like XTB for retail: one leg per trade, shares
+    or a single bought call or put. A spread or a sold option is refused
+    and logged, so every bot trade can be copied on XTB.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a

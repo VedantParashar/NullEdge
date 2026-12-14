@@ -59,6 +59,8 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 - **Bots on Alpaca:** once NullEdge has seen your Alpaca account (tap **Refresh prices**), every new stock trade a Claude bot makes is also queued for your Alpaca paper account. After a run, tap **Send N orders to Alpaca** (Claude asks you to approve each order). On the next **Refresh prices**, the real fill replaces NullEdge's estimate for the entry, and when a bot sells, the sale is queued the same way and its fill becomes the exit. Option trades stay simulated. Each order carries the trade's id, so NullEdge always knows which bot it belongs to.
 - **Minute charts:** with Alpaca set up, the Chart tab adds **1m** and **5m** candles. They load when you tap; tap again to update.
 
+Bots are **buy-only**, like XTB for retail clients: one leg per trade, shares or a single bought call or put, never a spread or a sold option, so you can copy any bot trade on XTB.
+
 ### Bots that run on their own
 
 A scheduled Claude task runs the four bots three times each US trading day (15:47, 18:47 and 20:47 Berlin time), with nobody tapping anything. It uses the app's own bot code through `bots/run.cjs`, so the bots behave exactly as when you tap **Run the Claude investors**:
