@@ -307,3 +307,7 @@ Honest limits:
     not a forecast.
   - Paper results ignore real-world issues like partial fills and
     liquidity, so real trading will be worse.
+
+- Screenshot import (XTB): reads Volume (contracts) to work out the stake,
+  the exact open time, and a closed position you never logged is saved
+  and closed in one step at the close price.
