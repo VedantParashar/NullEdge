@@ -415,15 +415,19 @@ function botView(){const bots=S.trades.filter(t=>t.src?.startsWith('c:')&&!t.voi
   const tr=[...open.map(t=>({...t,claude:t.claude?{...t.claude,src:[]}:undefined})),...S.trades.filter(t=>t.src==='spy'&&ids.has(t.parent)&&!t.closed),...bots.filter(t=>t.closed).map(slim)];
   const tks=new Set(tr.map(t=>t.ticker)),pick=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>tks.has(k)));
   return JSON.stringify({v:1,updatedAt:S.updatedAt,macUrl:S.macUrl||'',cfg:S.cfg,models:S.models,alpOk:!!S.alpOk,inboxDone:S.inboxDone||[],watch:S.watch,bad:S.bad,trades:tr,names:pick(S.names),sectors:pick(S.sectors),earn:S.earn})}
-function applyInbox(box){const done=new Set(S.inboxDone||[]);let n=0;
+// bots are buy-only (one leg, never sold): XTB lets retail clients only buy options
+const notBuyOnly=t=>t.src?.startsWith('c:')&&(t.legs.length>1||t.legs.some(g=>g.side<0));
+const BUYONLY_AT=Date.UTC(2026,11,14,14,45); // spreads opened before the rule keep running
+function voidSpreads(){let n=0;for(const t of S.trades)if(!t.closed&&!t.void&&(t.openedAt||0)>=BUYONLY_AT&&notBuyOnly(t))for(const x of S.trades)if(x.id===t.id||x.parent===t.id){x.void=true;x.voidWhy='Bots are buy-only (shares, or one bought call or put). This spread broke that rule, so it was cancelled.';n++}return n}
+function applyInbox(box){const done=new Set(S.inboxDone||[]),refused=new Set();let n=0;
   for(const k of Object.keys(box||{}).filter(k=>/^b\d+$/.test(k)).sort()){if(done.has(k))continue;let b=box[k];if(typeof b==='string')try{b=JSON.parse(b)}catch(e){b=null}
-    if(b&&typeof b==='object'){for(const t of Array.isArray(b.trades)?b.trades:[])if(t&&typeof t.id==='string'&&typeof t.ticker==='string'&&Array.isArray(t.legs)&&t.legs.length&&t.S0>0&&t.stake>0&&!S.trades.some(x=>x.id===t.id)){S.trades.push(t);n++}
+    if(b&&typeof b==='object'){for(const t of Array.isArray(b.trades)?b.trades:[])if(t&&Array.isArray(t.legs)&&notBuyOnly(t))refused.add(t.id);else if(t&&!refused.has(t.parent)&&typeof t.id==='string'&&typeof t.ticker==='string'&&Array.isArray(t.legs)&&t.legs.length&&t.S0>0&&t.stake>0&&!S.trades.some(x=>x.id===t.id)){S.trades.push(t);n++}
       for(const c of Array.isArray(b.closes)?b.closes:[]){const t=S.trades.find(x=>x.id===c?.id);if(t&&!t.closed&&c.closed?.date){t.closed=c.closed;n++}}
       for(const a of Array.isArray(b.alp)?b.alp:[]){const t=S.trades.find(x=>x.id===a?.id);if(t&&a.alp)t.alp=a.alp}
       if(Array.isArray(b.runs)){(S.runs??=[]).push(...b.runs.filter(r=>r&&typeof r.src==='string'));if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)}
       for(const tk of Array.isArray(b.watch)?b.watch:[])if(typeof tk==='string'&&!S.watch.includes(tk))S.watch.push(tk)}
     done.add(k)}
-  const was=(S.inboxDone||[]).length;S.inboxDone=[...done].slice(-300);return {n,changed:n>0||S.inboxDone.length!==was}}
+  n+=voidSpreads();const was=(S.inboxDone||[]).length;S.inboxDone=[...done].slice(-300);return {n,changed:n>0||S.inboxDone.length!==was}}
 async function pullInbox(){if(!inboxRef)return;try{const ib=await inboxRef.get();if(!ib.exists)return;const r=applyInbox(ib.data());
   if(r.changed){if(r.n)$('#botNote').textContent=`Added ${r.n} change${r.n>1?'s':''} from the bots' scheduled runs.`;if(loaded){render();save()}else dirty=true}}catch(e){}}
 const exportObj=()=>({app:'nulledge',version:2,exportedAt:new Date().toISOString(),data:{...S,macUrl:undefined}}); // the Mac link is a secret: never in backups
@@ -458,6 +462,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
       $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.';await pullInbox()}
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
+  if(voidSpreads())dirty=true;
   loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
   if(S.trades.some(t=>t.src==='claude')){S.trades=S.trades.filter(t=>t.src!=='claude');S.show=S.show.filter(x=>x!=='claude');dirty=true}
   for(const t of S.trades)if(t.src?.startsWith('c:')&&!t.closed&&!t.void&&!t.pending&&!t.filledAtOpen&&!marketOpen(tOpen(t))){t.pending=nextSession(tOpen(t));t.wasOffHours=true;dirty=true}
