@@ -1055,6 +1055,7 @@ Read carefully:
   const fx0=num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):S.cfg.fx,c0=num(j.contracts),p0=num((Array.isArray(j.legs)?j.legs:[]).find(l=>l?.kind==='call'||l?.kind==='put')?.premium);
   let stake=num(j.stake);if(!(stake>0)&&c0>0&&p0>0){stake=+(c0*100*p0*fx0).toFixed(2);extra.push(`Stake €${stake} = ${c0} contract × 100 × $${p0} × ${fx0}.`)}
   const oAt=od&&/^\d{2}:\d{2}$/.test(j.openTime)?new Date(od+'T'+j.openTime).getTime():null;
+  if(!oAt&&od===today())extra.push('Open time not visible on the screenshot, so it uses now. Scroll until “Open time” shows and drop it again for the right entry price.');
   if(shotClose)extra.unshift(`This position is already closed: saving logs it and closes it at $${shotClose.P}.`);
   openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
     legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
