@@ -718,7 +718,7 @@ function chMake(){if(CH||typeof LightweightCharts==='undefined')return;const c=c
 // intraday: Alpaca minute candles through your computer's server, fetched at the tap (tap again to update); times shown in your timezone
 const chIntra=()=>typeof chRange==='string',locSec=iso=>{const ms=Date.parse(iso);return ms/1e3-new Date(ms).getTimezoneOffset()*60};
 async function chBars(tk,tf){if(!mcp)throw {message:'market data is not connected'};
-  const r=await mcp.callTool(LX,'bars',{tickers:[tk],timeframe:tf==='m1'?'1Min':'5Min',from:addDays(tf==='m1'?-4:-7)});if(r?.isError)throw {message:txtOf(r)};
+  const r=await callL('bars',{tickers:[tk],timeframe:tf==='m1'?'1Min':'5Min',from:addDays(tf==='m1'?-4:-7)});if(r?.isError)throw {message:txtOf(r)};
   let b=(pj(r)?.bars?.[tk]||[]).filter(x=>x.c>0);if(tf==='m1'&&b.length){const ny=x=>new Date(Date.parse(x.t)-5*36e5).toISOString().slice(0,10),last=ny(b.at(-1));b=b.filter(x=>ny(x)===last)}
   return b.map(x=>({d:locSec(x.t),o:x.o,h:x.h,l:x.l,c:x.c}))}
 async function chLoad(tk,months){const key=tk+'|'+months;if(chData[key]&&Date.now()-chData[key].at<(chIntra()?3e4:5*6e4))return chData[key].rows;
@@ -1030,7 +1030,7 @@ $('#wDone').onclick=()=>{S.welcomed=1;$('#welcome').hidden=true;save()};
 /* ---------- prices: from a data source, typed, or pasted ---------- */
 function mcpMsg(e){const n=SRCN[e.src]||'Bigdata.com';
   if(gestureErr(e))return 'The data server on your computer only answers right after you tap something in NullEdge. Tap the button again.';
-  if(e.src==='local'&&['server_not_connected','not_in_manifest'].includes(e.code))return 'The NullEdge data server on your computer isn’t reachable. It works only in the Claude desktop app with the server set up (see the README), or switch the data source to Bigdata.com. You can also type or paste prices.';
+  if(e.src==='local'&&['server_not_connected','not_in_manifest'].includes(e.code))return 'The NullEdge data server on your computer isn’t reachable. On the computer it runs inside the Claude desktop app; on your phone or another device it needs the “NullEdge Data” connector and the Mac awake (README: Use it from your phone). Or switch the data source to Bigdata.com, or type or paste prices.';
   if(creditErr(e))return n+' is out of credits. Set up the free NullEdge data server on your computer (see the README), top up at bigdata.com, or type or paste prices.';
   return ({server_not_connected:n+' isn’t connected. Add it in claude.ai Settings → Connectors, or type/paste prices.',needs_reauth:'Reconnect '+n+' in claude.ai Settings → Connectors, or type/paste prices.',
   not_in_manifest:n+' isn’t allowed for this page. Allow it when asked, or type/paste prices.',approval_required:n+' needs your approval: tap Refresh again and allow it.',blocked_by_policy:'Your organisation blocks '+n+' here. Type or paste prices.',
@@ -1051,7 +1051,13 @@ async function lookupId(tk){if(S.ids[tk])return S.ids[tk];const r=await mcp.call
 const FATAL=['server_not_connected','needs_reauth','not_in_manifest','blocked_by_policy','approval_required','selection_required','not_granted','capability_disabled','capability_removed'];
 /* ---------- market data sources: the free NullEdge data server on your computer; Bigdata.com (credits) only when chosen ---------- */
 const dAdd=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
-const LX='host:nulledge-data',SRCN={local:'your computer',bigdata:'Bigdata.com'};
+const LX='host:nulledge-data',RX='NullEdge Data',SRCN={local:'your computer',bigdata:'Bigdata.com'};
+// your computer's server: straight through the Claude desktop app when this page runs there; elsewhere (your phone)
+// through the "NullEdge Data" connector, the same server made reachable by nulledge-setup.mjs
+let lxVia='';
+async function callL(tool,args){
+  if(lxVia!=='remote')try{const r=await mcp.callTool(LX,tool,args);lxVia='host';return r}catch(e){if(lxVia==='host'||!['server_not_connected','not_in_manifest','not_granted'].includes(e?.code))throw e}
+  const r=await mcp.callTool(RX,tool,args);lxVia='remote';return r}
 let srcDown={},lastSrc='';
 const creditErr=e=>/credit|quota|insufficient|payment/i.test(String(e?.message||''));
 // a server on the user's computer answers only right after a click in the page; later calls in a long run are refused
@@ -1067,7 +1073,7 @@ const txtOf=r=>typeof r?.payload==='string'?r.payload:(r?.content||[]).map(c=>c.
 const pj=r=>{let p=r?.payload??r?.structuredContent;if(typeof p==='string')try{p=JSON.parse(p)}catch(e){}return p&&typeof p==='object'&&!Array.isArray(p.content)?p:JSON.parse(txtOf(r))};
 // daily candles since `from` (YYYY-MM-DD) → {TICKER: rows}; rows.ccy flags anything not priced in USD on a US exchange
 async function getHist(tks,from,to,only){tks=[...new Set(tks)];if(!tks.length)return {};return viaSrc({
-  local:async()=>{const out={},p=pj(await mcp.callTool(LX,'prices',{tickers:tks,from,...(to?{to}:{})}));
+  local:async()=>{const out={},p=pj(await callL('prices',{tickers:tks,from,...(to?{to}:{})}));
     for(const [tk,v] of Object.entries(p?.tickers||{})){if(!v||v.error||!Array.isArray(v.rows))continue;const rows=v.rows.filter(x=>x.d&&x.c>0);rows.ccy=v.us===false?(v.currency==='USD'?'USD off a US exchange':v.currency||'?'):v.currency||'USD';out[tk]=rows;
       if(v.name)S.names[tk]=String(v.name);const m=new Map((S.divs[tk]?.list||[]).map(x=>[x.d,x]));for(const x of v.dividends||[])if(x.d&&x.amt>0)m.set(x.d,{d:x.d,amt:+x.amt});S.divs[tk]={at:Date.now(),list:[...m.values()].sort((a,b)=>a.d<b.d?-1:1).slice(-12)}}return out},
   bigdata:async()=>{const ids={};for(const tk of tks){const id=await lookupId(tk);if(id)ids[tk]=id}const ok=Object.keys(ids),out={},end=to||today();
@@ -1077,7 +1083,7 @@ async function getHist(tks,from,to,only){tks=[...new Set(tks)];if(!tks.length)re
       for(const tk of b){const x=h[ids[tk]];if(!x)continue;const prev=out[tk]||[];out[tk]=[...prev,...x];out[tk].ccy=x.ccy||prev.ccy}}}return out}},only)}
 // upcoming earnings → rows shaped like the calendar table: {ticker,'release date','earnings call time',period}
 async function getEarn(tks,days=60,only){tks=[...new Set(tks)].filter(Boolean);if(!tks.length)return [];return viaSrc({
-  local:async()=>(pj(await mcp.callTool(LX,'earnings',{tickers:tks,days:Math.min(days,45)}))?.earnings||[]).map(x=>({ticker:String(x.ticker||''),'release date':String(x.date||''),'earnings call time':String(x.time||''),period:''})),
+  local:async()=>(pj(await callL('earnings',{tickers:tks,days:Math.min(days,45)}))?.earnings||[]).map(x=>({ticker:String(x.ticker||''),'release date':String(x.date||''),'earnings call time':String(x.time||''),period:''})),
   bigdata:async()=>{const ids=[];for(const tk of tks){const id=S.ids[tk]||await lookupId(tk);if(id)ids.push(id)}if(!ids.length)return [];
     const r=await mcp.callTool(BX,'bigdata_events_calendar',{filters:{calendar_type:'corporate_calendar',rp_entity_ids:ids.slice(0,100),categories:['earnings-call'],start_date:today(),end_date:addDays(days)}});
     return mdRows(txtOf(r)).filter(x=>x.ticker&&x['release date'])}},only)}
@@ -1088,7 +1094,7 @@ async function botPrefetch(){if(!srcOrder().includes('local'))return;const nyT=n
   const nm=v=>({h:String(v.title||'(no headline)'),t:String(v.published||''),src:String(v.source||''),url:safeUrl(v.url),text:String(v.summary||'').slice(0,700)});
   return Promise.allSettled([
     stale.length&&getHist(stale,addDays(-90),null,'local').then(h=>{for(const tk of stale){const x=h[tk];if(x?.length>5&&!foreign(tk,x)){S.hist[tk]=x;S.px[tk]={c:x.at(-1).c,prev:x.at(-2)?.c,d:x.at(-1).d,at:Date.now()}}}}),
-    viaSrc({local:async()=>{const p=pj(await mcp.callTool(LX,'news',{tickers:all,names:Object.fromEntries(all.map(tk=>[tk,S.names[tk]||''])),date:today(),limit:4}));for(const [tk,l] of Object.entries(p?.byTicker||{}))newsCache[tk+'|'+today()]=(l||[]).map(nm)}},'local'),
+    viaSrc({local:async()=>{const p=pj(await callL('news',{tickers:all,names:Object.fromEntries(all.map(tk=>[tk,S.names[tk]||''])),date:today(),limit:4}));for(const [tk,l] of Object.entries(p?.byTicker||{}))newsCache[tk+'|'+today()]=(l||[]).map(nm)}},'local'),
     loadNews('MARKET',today()),
     getEarn(all,90,'local').then(keepEarn)])}
 /* ---------- Alpaca paper mirror: each bot's stock trades also go to your Alpaca paper account; the real fill replaces the estimate ---------- */
@@ -1100,7 +1106,7 @@ function alpQueue(){for(const t of S.trades){const b=t.alp?.buy;if(!b||t.void)co
 // buys wait to be sent once; a failed sale is retried, so no paper position is left behind
 const alpTodo=()=>S.trades.flatMap(t=>t.alp&&!t.void?['buy','sell'].filter(k=>t.alp[k]?.st==='queued'||(k==='sell'&&t.alp.sell?.st==='failed')).map(k=>[t,k]):[]);
 async function alpSend(){const todo=alpTodo();
-  const res=await Promise.allSettled(todo.map(([t,k])=>{const o=t.alp[k];return mcp.callTool(LX,'paper_order',k==='buy'?{symbol:t.ticker,side:'buy',notional:o.usd,type:'market',time_in_force:'day',client_order_id:o.cid}:{symbol:t.ticker,side:'sell',qty:o.qty,type:'market',time_in_force:'day',client_order_id:o.cid+(o.tries?'-'+o.tries:'')})}));
+  const res=await Promise.allSettled(todo.map(([t,k])=>{const o=t.alp[k];return callL('paper_order',k==='buy'?{symbol:t.ticker,side:'buy',notional:o.usd,type:'market',time_in_force:'day',client_order_id:o.cid}:{symbol:t.ticker,side:'sell',qty:o.qty,type:'market',time_in_force:'day',client_order_id:o.cid+(o.tries?'-'+o.tries:'')})}));
   let ok=0;res.forEach((r,i)=>{const [t,k]=todo[i],o=t.alp[k];let p=null;try{p=r.status==='fulfilled'&&!r.value?.isError?pj(r.value):null}catch(e){}
     if(p?.order?.id){o.st='sent';o.id=p.order.id;o.cidSent=p.order.client_order_id||o.cid;o.at=Date.now();delete o.err;ok++}else{o.st='failed';o.tries=(o.tries||0)+1;o.err=clip(r.status==='fulfilled'?txtOf(r.value):mcpMsg(r.reason),160)}});
   return {ok,fail:todo.length-ok}}
@@ -1125,7 +1131,7 @@ $('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.fi
   const fromOf=tk=>{const last=S.hist[tk]?.at(-1)?.d;let f=last?dAdd(last,-3):addDays(-90);if(early&&!S.hist[tk]?.some(x=>x.d<=dAdd(early,-3)))f=[f,dAdd(early,-3)].sort()[0];return [f,addDays(-90)].sort()[1]};
   // one request for every ticker, and the earnings request alongside it: a server on your computer only answers right after the click
   const earnP=S.earnAt!==today()?getEarn(tks,60).then(r=>{keepEarn(r);S.earnAt=today()},()=>{}):null;
-  const alpP=srcOrder().includes('local')?mcp.callTool(LX,'paper_account',{}).then(r=>{if(r?.isError)throw {message:txtOf(r)};alpSync(pj(r));delete S.alpErr;alpQueue()}).catch(e=>{const m=String(e?.message||mcpMsg(e)||e?.code||'failed');S.alpErr=clip(m,160);if(/not set up/i.test(m))S.alpOk=false}):null;
+  const alpP=srcOrder().includes('local')?callL('paper_account',{}).then(r=>{if(r?.isError)throw {message:txtOf(r)};alpSync(pj(r));delete S.alpErr;alpQueue()}).catch(e=>{const m=String(e?.message||mcpMsg(e)||e?.code||'failed');S.alpErr=clip(m,160);if(/not set up/i.test(m))S.alpOk=false}):null;
   {const batch=tks;
     try{const hist=await getHist(batch,batch.map(fromOf).sort()[0]);
       for(const tk of batch){const h=hist[tk];if(foreign(tk,h)){pxStat[tk]=badMsg(tk);voidForeign(tk);continue}
@@ -1161,7 +1167,7 @@ function mdRows(md){const out=[];let head=null,sec='';for(const ln of String(md)
   // one-company earnings tables have no ticker column; it sits in the heading, e.g. "## Apple Inc. (AAPL)"
   if(!o.ticker&&o['release date'])o.ticker=sec.match(/\(([a-z0-9.\-]+)\)\s*$/)?.[1]?.toUpperCase();out.push(o)}return out}
 async function loadNews(tk,d){const k=tk+'|'+d;if(newsCache[k])return newsCache[k];return newsCache[k]=await viaSrc({
-  local:async()=>(pj(await mcp.callTool(LX,'news',{...(tk==='MARKET'?{}:{ticker:tk,name:S.names[tk]||''}),date:d}))?.items||[]).slice(0,12).map(x=>({h:String(x.title||'(no headline)'),t:String(x.published||''),src:String(x.source||''),url:safeUrl(x.url),text:String(x.summary||'').slice(0,700)})),
+  local:async()=>(pj(await callL('news',{...(tk==='MARKET'?{}:{ticker:tk,name:S.names[tk]||''}),date:d}))?.items||[]).slice(0,12).map(x=>({h:String(x.title||'(no headline)'),t:String(x.published||''),src:String(x.source||''),url:safeUrl(x.url),text:String(x.summary||'').slice(0,700)})),
   bigdata:()=>bigNews(tk,d)})}
 async function bigNews(tk,d){const st=new Date(d+'T12:00');st.setDate(st.getDate()-1);
   const ts={start:fmtD(st)+'T00:00:00Z',end:d+'T23:59:59Z'};let req;

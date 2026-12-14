@@ -112,6 +112,7 @@ setTimeout(async()=>{const calls=[];let localUp=false;
       if(tool==='prices')return {structuredContent:{tickers:{KO:{currency:'USD',exchange:'NYQ',us:true,name:'The Coca-Cola Company',rows:[{d:'2026-12-09',o:96,h:97,l:95,c:96.08},{d:'2026-12-10',o:96,h:96,l:94,c:94.91}],dividends:[{d:'2026-12-01',amt:.53}]},SAPX:{currency:'EUR',exchange:'GER',us:false,name:'x',rows:[{d:'2026-12-10',o:1,h:1,l:1,c:200}]},BAD:{error:'404'}}},content:[]};
       if(tool==='news')return {content:[{type:'text',text:JSON.stringify({items:[{title:'Coke rises',url:'https://example.com/a',source:'Wire',published:'2026-12-10 14:00',summary:'s'}]})}]};
       if(tool==='earnings')return {payload:{earnings:[{ticker:'KO',date:'2027-02-10',time:'pre-market'}]}}}
+    if(sv==='NullEdge Data')throw {code:'server_not_connected',message:'no connector'};
     if(tool==='find_securities')throw {code:'tool_error',message:"You've used up your credits. Go to Bigdata"};
     throw {code:'tool_error',message:'unexpected '+tool}}};
   S.dsrc='auto';srcDown={};let e0=null;try{await getHist(['KO'],'2026-12-01')}catch(e){e0=e}
@@ -174,6 +175,12 @@ setTimeout(async()=>{const calls=[];mcp={callTool:async(sv,tool,a)=>{calls.push(
 // chart search: a ticker, or a company name NullEdge has seen
 {const n0=S.names;S.names={...n0,AAPL:'Apple Inc.',KO:'Coca-Cola Company'};const r=['apple','Coca','nvda','brk-b','MSFT','  aapl  '].map(chFind);console.log('chart search',r.join(','));
  if(r.join(',')!=='AAPL,KO,NVDA,BRK-B,MSFT,AAPL')throw new Error('chFind '+r);S.names=n0}
+// phone: with no desktop server, calls go to the NullEdge Data connector and stay there
+setTimeout(async()=>{const seen=[];const m0=mcp;mcp={callTool:async(sv,tool)=>{seen.push(sv);if(sv==='host:nulledge-data')throw {code:'server_not_connected'};return {structuredContent:{ok:tool}}}};lxVia='';
+  const a=await callL('quotes',{}),b=await callL('bars',{});console.log('remote route',seen.join(','));
+  if(a.structuredContent.ok!=='quotes'||seen.join(',')!=='host:nulledge-data,NullEdge Data,NullEdge Data'||lxVia!=='remote')throw new Error('remote route '+seen);
+  seen.length=0;mcp={callTool:async(sv)=>{seen.push(sv);throw {code:'tool_error',message:'boom'}}};lxVia='';let er=null;try{await callL('quotes',{})}catch(e){er=e}
+  if(er?.code!=='tool_error'||seen.join(',')!=='host:nulledge-data')throw new Error('a real tool error must not fall through '+seen);mcp=m0;lxVia=''},95);
 // accounts: the Real money view counts only your real trades and their twins and copies; the bots always count
 {const mk=(id,acct)=>({id,src:'me',acct,ticker:'ACX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]});
  S.px.ACX={c:110,prev:100,d:today()};const r1=mk('ac1','real'),p1=mk('ac2'),c1={...p1,id:'ac2c',src:'hold',parent:'ac2'},b1={...p1,id:'ac3',src:'c:opus'};S.trades.push(r1,p1,c1,b1);

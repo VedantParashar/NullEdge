@@ -220,6 +220,11 @@ Rules they follow:
   - Chart tickers: the search box takes a ticker or a company name
     NullEdge has seen (Apple -> AAPL); ☆ stars the ticker. Starred
     tickers and the last 8 you opened sit as one-tap buttons under it.
+  - Phone access: nulledge-setup.mjs runs the data server always on
+    (launchd, 127.0.0.1 only, secret token in the path) and exposes it
+    with Tailscale Funnel. Added in Claude as the "NullEdge Data"
+    connector, it serves NullEdge on the phone or any other device;
+    in the desktop app NullEdge still uses the desktop server first.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a

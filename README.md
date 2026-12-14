@@ -58,8 +58,19 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 - **Optional, Alpaca paper account (free, works outside the US):** sign up at alpaca.markets, open the Paper account and generate paper API keys. Add them to the `nulledge-data` entry in `claude_desktop_config.json` as `"env": { "ALPACA_API_KEY": "...", "ALPACA_SECRET_KEY": "..." }` and restart Claude. The server then takes daily prices and dividends from Alpaca first (all US exchanges; the free plan trails by 15 minutes), falling back to Yahoo and then Nasdaq per ticker, adds live quotes and intraday bars (IEX feed, so they can differ from the full market by cents), and can read and place orders in your **paper** account (`paper_account`, `paper_order`, `paper_cancel`). The trading address is fixed to Alpaca's paper server, so it can never trade a live account. Order tools are not read-only, so Claude asks before each one.
 - **Bots on Alpaca:** once NullEdge has seen your Alpaca account (tap **Refresh prices**), every new stock trade a Claude bot makes is also queued for your Alpaca paper account. After a run, tap **Send N orders to Alpaca** (Claude asks you to approve each order). On the next **Refresh prices**, the real fill replaces NullEdge's estimate for the entry, and when a bot sells, the sale is queued the same way and its fill becomes the exit. Option trades stay simulated. Each order carries the trade's id, so NullEdge always knows which bot it belongs to.
 - **Minute charts:** with Alpaca set up, the Chart tab adds **1m** and **5m** candles. They load when you tap; tap again to update.
+
+### Use it from your phone (Mac stays on)
+
+The desktop-only server can't be reached from the Claude iPhone app. `nulledge-setup.mjs` makes the same server always on and gives it a private https address:
+
+1. Put `nulledge-setup.mjs` next to `nulledge-data.mjs` and run `node ~/Documents/CLAUDE/nulledge-setup.mjs` in Terminal. It writes `nulledge.env` (your Alpaca keys, copied from the Claude desktop config, plus a random secret token; the file stays on your Mac and is git-ignored) and starts the server at login with launchd, on 127.0.0.1:8787 only.
+2. Install Tailscale (free), sign in, and run the setup again. It turns on Tailscale Funnel and prints your connector URL, `https://<your-mac>.<tailnet>.ts.net/mcp/<secret>`. The first time, Tailscale asks you to approve Funnel with a link.
+3. In Claude: Settings → Connectors → Add custom connector, name it exactly **NullEdge Data**, paste the URL.
+4. Keep the Mac awake: System Settings → Battery → Options → "Prevent automatic sleeping when the display is off" (on power).
+
+NullEdge uses the desktop server when it runs in the desktop app and the **NullEdge Data** connector everywhere else. Through the connector, data calls don't need a fresh tap. The URL works like a password: anyone with it can read prices and use your **paper** account (never real money). To stop it: `node nulledge-setup.mjs --remove` and `tailscale funnel --https=443 off`.
 - The economic calendar (CPI, Fed and so on) is only available through Bigdata.com.
-- To check the server on its own: `node local-server/nulledge-data.mjs` should print `nulledge-data 1.5.1 ready` (with `(Alpaca paper on)` when the keys are set) (stop it with Ctrl+C).
+- To check the server on its own: `node local-server/nulledge-data.mjs` should print `nulledge-data 1.6.0 ready` (with `(Alpaca paper on)` when the keys are set) (stop it with Ctrl+C).
 
 ## Why it exists
 

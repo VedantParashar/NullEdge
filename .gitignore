@@ -18,3 +18,5 @@ Thumbs.db
 # logs
 *.log
 npm-debug.log*
+local-server/nulledge.env
+nulledge.env

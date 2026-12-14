@@ -6,8 +6,13 @@
 // plus live quotes, intraday bars and an Alpaca PAPER account (never a live one).
 // These are public pages meant for personal use; keep it personal and non-commercial.
 import { createInterface } from 'node:readline';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { timingSafeEqual } from 'node:crypto';
+// settings for the always-on mode live next to this file in nulledge.env (KEY=value lines); real env vars win
+try { for (const l of readFileSync(new URL('./nulledge.env', import.meta.url), 'utf8').split('\n')) { const m = l.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/); if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2'); } } catch { /* no file: the Claude desktop config supplies the env */ }
 
-const VERSION = '1.5.1';
+const VERSION = '1.6.0';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 const TICKER = /^[A-Z][A-Z0-9.\-^]{0,9}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -287,10 +292,11 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Order id from paper_account or paper_order' } }, required: ['id'] },
     run: paperCancel, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
 ];
-const send = msg => process.stdout.write(JSON.stringify(msg) + '\n');
-async function handle(msg) {
-  const { id, method, params } = msg;
-  if (id === undefined) return; // notifications need no answer
+// one JSON-RPC message in, its answer out (null for notifications); shared by the stdio and the web mode
+async function reply(msg) {
+  const { id, method, params } = msg || {};
+  if (id === undefined) return null; // notifications need no answer
+  const send = m => m;
   try {
     if (method === 'initialize') return send({ jsonrpc: '2.0', id, result: { protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'nulledge-data', version: VERSION } } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id, result: {} });
@@ -301,8 +307,33 @@ async function handle(msg) {
       try { const out = await tool.run(params.arguments || {}); return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out } }); }
       catch (e) { return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: String(e.message || e) }], isError: true } }); }
     }
-    send({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found: ' + method } });
-  } catch (e) { send({ jsonrpc: '2.0', id, error: { code: -32603, message: String(e.message || e) } }); }
+    return send({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found: ' + method } });
+  } catch (e) { return send({ jsonrpc: '2.0', id, error: { code: -32603, message: String(e.message || e) } }); }
 }
-createInterface({ input: process.stdin }).on('line', line => { if (!line.trim()) return; let m; try { m = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); } handle(m); });
-process.stderr.write(`nulledge-data ${VERSION} ready${ALPACA ? ' (Alpaca paper on)' : ''}\n`);
+
+if (process.argv.includes('--http')) {
+  // Always-on web mode for Claude on your phone: an MCP server (Streamable HTTP, JSON answers) on this Mac only (127.0.0.1).
+  // A tunnel such as Tailscale Funnel makes it reachable; the secret token in the path is the only key, so keep the URL private.
+  const TOKEN = process.env.NULLEDGE_TOKEN || '', PORT = +process.env.NULLEDGE_PORT || 8787;
+  if (TOKEN.length < 32) { process.stderr.write('Set NULLEDGE_TOKEN (32+ random characters) in nulledge.env first; run nulledge-setup.mjs to make one.\n'); process.exit(1); }
+  const want = Buffer.from('/mcp/' + TOKEN), okPath = p => { const b = Buffer.from(p.split('?')[0]); return b.length === want.length && timingSafeEqual(b, want); };
+  createServer((req, res) => {
+    const out = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
+    if (req.url === '/health') return out(200, 'ok', 'text/plain');
+    if (!okPath(req.url || '')) return out(404, 'not found', 'text/plain');
+    if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return out(405, 'POST only', 'text/plain'); }
+    let size = 0; const parts = [];
+    req.on('data', c => { size += c.length; if (size > 1e6) { out(413, 'too large', 'text/plain'); req.destroy(); } else parts.push(c); });
+    req.on('end', async () => {
+      if (res.writableEnded) return;
+      let m; try { m = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return out(400, JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } })); }
+      const answers = (await Promise.all((Array.isArray(m) ? m : [m]).map(reply))).filter(Boolean);
+      if (!answers.length) { res.writeHead(202); return res.end(); }
+      out(200, JSON.stringify(Array.isArray(m) ? answers : answers[0]));
+    });
+  }).listen(PORT, '127.0.0.1', () => process.stderr.write(`nulledge-data ${VERSION} web mode on 127.0.0.1:${PORT}${ALPACA ? ' (Alpaca paper on)' : ''}\n`));
+} else {
+  const send = msg => msg && process.stdout.write(JSON.stringify(msg) + '\n');
+  createInterface({ input: process.stdin }).on('line', async line => { if (!line.trim()) return; let m; try { m = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); } send(await reply(m)); });
+  process.stderr.write(`nulledge-data ${VERSION} ready${ALPACA ? ' (Alpaca paper on)' : ''}\n`);
+}
