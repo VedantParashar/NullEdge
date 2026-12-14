@@ -225,6 +225,13 @@ Rules they follow:
     with Tailscale Funnel. Added in Claude as the "NullEdge Data"
     connector, it serves NullEdge on the phone or any other device;
     in the desktop app NullEdge still uses the desktop server first.
+  - Bots that run on their own: a scheduled Claude task runs the bots
+    3 times each trading day through bots/run.cjs (the app's own bot
+    code), answering each bot's questions with a sub-agent on its model,
+    sending stock trades to Alpaca paper through the Mac, and saving the
+    run as a batch in the inbox doc. NullEdge applies each batch once
+    when opened or on Refresh prices. Needs the Mac link pasted under
+    More -> Prices (kept out of backups) and NullEdge kept private.
   - Bigdata.com connector: works everywhere including the phone; free
     credits to start, then paid. The only source of the economic calendar.
   - Claude lets a page use a server on your computer only right after a

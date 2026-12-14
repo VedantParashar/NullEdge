@@ -59,6 +59,16 @@ Then open **[NullEdge](https://claude.ai/artifact/NeHqXeidauvmKyBk7UcCDt)** and 
 - **Bots on Alpaca:** once NullEdge has seen your Alpaca account (tap **Refresh prices**), every new stock trade a Claude bot makes is also queued for your Alpaca paper account. After a run, tap **Send N orders to Alpaca** (Claude asks you to approve each order). On the next **Refresh prices**, the real fill replaces NullEdge's estimate for the entry, and when a bot sells, the sale is queued the same way and its fill becomes the exit. Option trades stay simulated. Each order carries the trade's id, so NullEdge always knows which bot it belongs to.
 - **Minute charts:** with Alpaca set up, the Chart tab adds **1m** and **5m** candles. They load when you tap; tap again to update.
 
+### Bots that run on their own
+
+A scheduled Claude task runs the four bots three times each US trading day (15:47, 18:47 and 20:47 Berlin time), with nobody tapping anything. It uses the app's own bot code through `bots/run.cjs`, so the bots behave exactly as when you tap **Run the Claude investors**:
+
+- NullEdge keeps a small private copy of what the bots need (`botview`) next to your saved data. It includes the NullEdge Data link, which you paste once under More → Prices → **Bots that run on their own**. It never goes into backups.
+- The scheduled session (instructions in `bots/SCHEDULED.md`) runs the runner, answers each bot's questions with a sub-agent on that bot's model (Opus, Sonnet, Haiku), lets the runner place the stock trades as Alpaca paper orders through your Mac, and saves the run as a batch in an `inbox` document.
+- NullEdge adds inbox batches when you open it or tap Refresh prices; each batch is applied once.
+- This only works while NullEdge is private, because Claude doesn't allow scheduled writes to a public page. The Mac must be awake with Tailscale on. Each run uses your Claude plan's usage.
+- `bash tests/bots.test.sh <export.json>` checks the whole loop against a fake Mac server.
+
 ### Use it from your phone (Mac stays on)
 
 The desktop-only server can't be reached from the Claude iPhone app. `nulledge-setup.mjs` makes the same server always on and gives it a private https address:

@@ -187,6 +187,10 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
   <div class="row"><input id="addTk" placeholder="Add ticker, e.g. NVDA" style="max-width:220px" autocapitalize="characters"><button class="ghost" id="addTkB">Add</button><button id="refresh">Refresh prices</button></div>
   <div class="row" style="align-items:center"><label for="dsrc" style="margin:0">Market data from</label><select id="dsrc" style="max-width:340px"><option value="auto">Alpaca, then Yahoo and Nasdaq (your computer, free)</option><option value="both">Your computer, then Bigdata.com</option><option value="bigdata">Bigdata.com only</option></select></div>
   <p class="note" style="margin-top:4px">"Your computer" is the free NullEdge data server, which runs in the Claude desktop app; with Alpaca paper keys it takes prices from Alpaca first, then Yahoo and Nasdaq. Bigdata.com uses credits, so it is off unless you pick it. <a href="https://github.com/VedantParashar/NullEdge#free-market-data-on-your-computer" target="_blank" rel="noopener">How to set it up</a>.</p>
+  <details style="margin-top:12px"><summary>Bots that run on their own</summary>
+    <p class="note">Paste your NullEdge Data connector link (the one nulledge-setup.mjs printed). The scheduled bot runs use it to reach your Mac. It is saved privately with your data; keep NullEdge private while it is here.</p>
+    <div class="row"><input id="macUrl" type="password" autocomplete="off" placeholder="https://….ts.net/mcp/…" style="flex:1;min-width:0" aria-label="NullEdge Data connector link"><button class="ghost" id="macSave">Save</button></div>
+    <p class="note" id="macNote" role="status"></p></details>
   <div class="watch" id="watch"></div>
   <p class="note" id="pxNote">Type a price into any ticker, paste several below, or refresh from your data source. × removes a ticker and its prices; tickers in open trades stay.</p>
   <div class="row"><input id="bulk" placeholder="Paste prices: TSLA 408.2, NVDA 152" style="flex:1"><button class="ghost" id="bulkB">Apply</button></div>
@@ -401,8 +405,28 @@ function attrib(t){if(t.pending)return null;const S1=t.closed?t.closed.S:px(t.ti
     p+=l.side*(b-a);ti+=l.side*(c-b);vo+=l.side*(d-c)}const fx=fxOf(t);return {p:fx*u*p,t:fx*u*ti,v:fx*u*vo,S1}}
 
 /* ---------- storage: one JSON doc per person, in their private space ---------- */
-let docRef=null,loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
-const exportObj=()=>({app:'nulledge',version:2,exportedAt:new Date().toISOString(),data:S});
+let docRef=null,bvRef=null,inboxRef=null,lastBv='',loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
+// Bots that run on their own (the scheduled runner, bots/run.cjs) read a small copy of what they need (botview) and
+// leave their trades in an inbox doc as batches b<time>. Each batch is applied once (S.inboxDone) and never deleted
+// here, so nothing is lost if this page and a scheduled run overlap.
+function botView(){const bots=S.trades.filter(t=>t.src?.startsWith('c:')&&!t.void),open=bots.filter(t=>!t.closed),ids=new Set(open.map(t=>t.id)),last={};
+  for(const t of bots)if(t.closed)(last[t.src]??=[]).push(t.id);const recent=new Set(Object.values(last).flatMap(a=>a.slice(-10)));
+  const slim=t=>recent.has(t.id)?{...t,claude:t.claude?{...t.claude,src:[]}:undefined}:{id:t.id,src:t.src,ticker:t.ticker,S0:t.S0,stake:t.stake,fx:t.fx,opened:t.opened,openedAt:t.openedAt,legs:t.legs,closed:t.closed};
+  const tr=[...open.map(t=>({...t,claude:t.claude?{...t.claude,src:[]}:undefined})),...S.trades.filter(t=>t.src==='spy'&&ids.has(t.parent)&&!t.closed),...bots.filter(t=>t.closed).map(slim)];
+  const tks=new Set(tr.map(t=>t.ticker)),pick=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>tks.has(k)));
+  return JSON.stringify({v:1,updatedAt:S.updatedAt,macUrl:S.macUrl||'',cfg:S.cfg,models:S.models,alpOk:!!S.alpOk,inboxDone:S.inboxDone||[],watch:S.watch,bad:S.bad,trades:tr,names:pick(S.names),sectors:pick(S.sectors),earn:S.earn})}
+function applyInbox(box){const done=new Set(S.inboxDone||[]);let n=0;
+  for(const k of Object.keys(box||{}).filter(k=>/^b\d+$/.test(k)).sort()){if(done.has(k))continue;let b=box[k];if(typeof b==='string')try{b=JSON.parse(b)}catch(e){b=null}
+    if(b&&typeof b==='object'){for(const t of Array.isArray(b.trades)?b.trades:[])if(t&&typeof t.id==='string'&&typeof t.ticker==='string'&&Array.isArray(t.legs)&&t.legs.length&&t.S0>0&&t.stake>0&&!S.trades.some(x=>x.id===t.id)){S.trades.push(t);n++}
+      for(const c of Array.isArray(b.closes)?b.closes:[]){const t=S.trades.find(x=>x.id===c?.id);if(t&&!t.closed&&c.closed?.date){t.closed=c.closed;n++}}
+      for(const a of Array.isArray(b.alp)?b.alp:[]){const t=S.trades.find(x=>x.id===a?.id);if(t&&a.alp)t.alp=a.alp}
+      if(Array.isArray(b.runs)){(S.runs??=[]).push(...b.runs.filter(r=>r&&typeof r.src==='string'));if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)}
+      for(const tk of Array.isArray(b.watch)?b.watch:[])if(typeof tk==='string'&&!S.watch.includes(tk))S.watch.push(tk)}
+    done.add(k)}
+  const was=(S.inboxDone||[]).length;S.inboxDone=[...done].slice(-300);return {n,changed:n>0||S.inboxDone.length!==was}}
+async function pullInbox(){if(!inboxRef)return;try{const ib=await inboxRef.get();if(!ib.exists)return;const r=applyInbox(ib.data());
+  if(r.changed){if(r.n)$('#botNote').textContent=`Added ${r.n} change${r.n>1?'s':''} from the bots' scheduled runs.`;if(loaded){render();save()}else dirty=true}}catch(e){}}
+const exportObj=()=>({app:'nulledge',version:2,exportedAt:new Date().toISOString(),data:{...S,macUrl:undefined}}); // the Mac link is a secret: never in backups
 let dirty=false;
 // prices are re-fetchable: keep ~4 months per ticker still in use, and the 40 newest news explanations
 // the saved doc is capped at 256 KB: trim caches (never trades) harder each pass until it fits with room to spare
@@ -412,9 +436,10 @@ function prune(level=0){const keep=new Set([...S.watch,...S.trades.filter(t=>!t.
   if(S.runs?.length>runN)S.runs.splice(0,S.runs.length-runN)}
 function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;let json;for(let lv=0;lv<4;lv++){prune(lv);json=JSON.stringify(S);if(json.length<200000)break}
   if(json.length>220000)$('#syncNote').textContent=`Your saved data is getting large (${Math.round(json.length/1024)} KB of 256 KB). Export a JSON backup, then void or delete old copies.`;try{localStorage.setItem('nulledge',json)}catch(e){}
-  if(docRef)saving=saving.then(()=>docRef.set({json,at:S.updatedAt})).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'})}
+  if(docRef)saving=saving.then(()=>docRef.set({json,at:S.updatedAt})).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'});
+  if(bvRef){const bv=botView();if(bv!==lastBv)saving=saving.then(()=>bvRef.set({json:bv,at:S.updatedAt})).then(()=>{lastBv=bv},()=>{})}}
 function save(){if(!loaded)return;S.updatedAt=Date.now();dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,700)}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else if(loaded)pullInbox()});
 const ours=o=>o&&(o.app==='nulledge'||o.app==='paper-desk');
 function validate(o){const d=ours(o)?o.data:o;
   if(!d||!Array.isArray(d.trades))throw new Error('no "trades" list found.');
@@ -426,11 +451,11 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
   for(const b of ['#save','#parse','#askClaude','#ruleB','#refresh','#shot'])$(b).disabled=true;
   try{const l=localStorage.getItem('nulledge')||localStorage.getItem('paperdesk');if(l)adopt(validate(JSON.parse(l)).d)}catch(e){}
   const db=await use('db'),u=await use('user'),id=u&&await u.id();
-  if(db&&id){docRef=db.doc('data/users/'+id+'/state');const t=setTimeout(()=>$('#syncNote').textContent='Your saved data can’t be reached yet; showing this device’s copy.',10000);
+  if(db&&id){docRef=db.doc('data/users/'+id+'/state');bvRef=db.doc('data/users/'+id+'/botview');inboxRef=db.doc('data/users/'+id+'/inbox');const t=setTimeout(()=>$('#syncNote').textContent='Your saved data can’t be reached yet; showing this device’s copy.',10000);
     try{const s=await Promise.race([docRef.get(),new Promise((_,no)=>setTimeout(()=>no({code:'timeout'}),10000))]);clearTimeout(t);
       // keep whichever copy changed last (a phone that synced vs this device's offline edits)
       if(s.exists){const r=validate(JSON.parse(s.data().json)).d;if((r.updatedAt||0)>=(S.updatedAt||0))adopt(r);else dirty=true}
-      $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.'}
+      $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.';await pullInbox()}
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
   loaded=true;$('#save').disabled=false;if(sample)for(const b of ['#parse','#askClaude','#ruleB','#shot'])$(b).disabled=false;if(mcp)$('#refresh').disabled=false;
@@ -442,6 +467,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
   S.cfg.rate??=4.25;RATE=S.cfg.rate/100;S.cfg.botBank??=500;
   if(!S.clockV2){migrateClock(Date.now());dirty=true}
   if(!S.o7On){S.o7On=1;const add=(a,v)=>a.includes(v)?a:[...a,v];S.models=add(S.models,'opus7');S.show=add(S.show,'c:opus7');S.tv.who=add(S.tv.who,'c:opus7');S.eq=add(S.eq,'c:opus7');dirty=true}
+  if(bvRef)dirty=true; // keep the scheduled runner's copy fresh
   fillPending();autoClose();render();welcome();if(dirty)flush();
 })();
 let sample=null,mcp=null;
@@ -539,7 +565,7 @@ function render(){alpRender();
   const noPx=S.trades.filter(t=>!t.closed&&t.src!=='cash'&&px(t.ticker)==null).length;
   $('#boardNote').textContent=(noPx?noPx+' open trades have no price yet and are left out. ':'')+`After ${S.cfg.slip}% option slippage and €${S.cfg.fee} per leg in fees. Open trades are estimates.`;
   const held=new Set(S.trades.filter(t=>!t.closed&&!t.void).map(t=>t.ticker));
-  $('#dsrc').value=['both','bigdata'].includes(S.dsrc)?S.dsrc:'auto';
+  $('#dsrc').value=['both','bigdata'].includes(S.dsrc)?S.dsrc:'auto';if(document.activeElement!==$('#macUrl'))$('#macUrl').value=S.macUrl||'';$('#macNote').textContent=S.macUrl?'Saved. Scheduled bot runs can reach your Mac.':'Not set: scheduled bot runs can’t reach your Mac yet.';
   $('#watch').innerHTML=S.watch.map(tk=>{const p=S.px[tk],ch=p?.prev?(p.c/p.prev-1)*100:null;
     return `<div class="tk"><div class="row" style="justify-content:space-between;align-items:center"><b>${esc(tk)}</b><span style="display:flex;align-items:center;gap:6px"><span class="${ch<0?'negc':'pos'}">${ch==null?'':(ch>0?'+':'')+ch.toFixed(1)+'%'}</span>${held.has(tk)?'':`<button class="ghost" data-unwatch="${esc(tk)}" aria-label="Remove ${esc(tk)}" style="min-height:36px;min-width:36px;padding:0">×</button>`}</span></div>
     <input type="number" step="any" inputmode="decimal" data-px="${esc(tk)}" value="${p?.c??''}" aria-label="${esc(tk)} price"><span class="note">${esc(asOf(p))}${S.names[tk]?' · '+esc(S.names[tk]):''}${held.has(tk)?' · in an open trade':''}</span>
@@ -901,7 +927,14 @@ $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),o
   if(!mcp||!sample){note.textContent='The Claude investors need this page opened in Claude, with market data from your computer or Bigdata.com.';return}
   if(!models.length){note.textContent='Pick at least one model (Opus, Sonnet, Haiku).';return}
   if(!marketOpen()){const d=nextSession(Date.now()),t=new Date(nyOpenAt(d));note.textContent=`The US market is closed, so the Claude investors can't trade now. They trade only during regular hours, Mon–Fri 15:30–22:00 your time. Next open: ${t.toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}.`;return}
-  btn.disabled=true;srcDown={};const step=t=>{btn.textContent=t;note.textContent=t},log=[],run=Date.now();
+  btn.disabled=true;const step=t=>{btn.textContent=t;note.textContent=t};
+  try{note.textContent=(await botRunAll({step})).text}finally{btn.disabled=false;btn.textContent=old;render();save()}};
+// one full bot run (review holdings, maybe one new idea each). ui.step(text) shows progress. Shared with bots/run.cjs,
+// the scheduled runner, so the bots behave the same whether you tap Run or they run on their own
+async function botRunAll(ui){const models=S.models.filter(m=>MODELS[m]),step=ui.step;
+  if(!models.length)return {text:'No models picked.'};
+  if(!marketOpen())return {text:'The US market is closed.'};
+  srcDown={};const log=[],run=Date.now();
   // every decision, including holds and passes, goes in the bot journal (last 60 kept)
   const jr=(src,act,tk,why,x={})=>{(S.runs??=[]).push({run,at:Date.now(),src,act,tk:tk||'',why:clip(String(why||''),220),...x});if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)};
   const pre=botPrefetch();
@@ -918,7 +951,7 @@ $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),o
         const c=S.hist[tk].map(x=>x.c),L=c.length,r=k=>L>k?((c[L-1]/c[L-1-k]-1)*100).toFixed(1)+'%':'n/a',e=S.earn?.[tk];
         out.push(`${tk} (${S.names[tk]||''}, ${S.sectors[tk]||'?'}): last ${c[L-1]}, 1d ${r(1)}, 1w ${r(5)}, 1m ${r(21)}, 3m ${r(Math.min(63,L-1))}, 3m range ${Math.min(...c)}-${Math.max(...c)}, realised vol ${((rv(tk)??neutralVol(tk))*100).toFixed(0)}%${e?`, next earnings ${e}`:''}
 ${n.map(x=>{refs.push(x);return `  [${refs.length}] ${x.t} ${x.h} | ${x.text.slice(0,200)}`}).join('\n')||'  no recent headlines'}`)}return out};
-    for(const m of models){const src='c:'+m,name=MODELS[m][0],short=!!MODELS[m][3],role=short?'a short-term trader (every position lasts 7 days at most, same-day 0DTE options allowed)':'a long-term investor',ev7=macro.filter(x=>x<=addDays(7)+'~');
+    for(const m of models){const src='c:'+m,name=MODELS[m][0];try{const short=!!MODELS[m][3],role=short?'a short-term trader (every position lasts 7 days at most, same-day 0DTE options allowed)':'a long-term investor',ev7=macro.filter(x=>x<=addDays(7)+'~');
       // 1) review own holdings like a long-term investor: hold or sell, with a reason
       const mine=S.trades.filter(t=>t.src===src&&!t.closed&&!t.void);
       if(mine.length){step(name+' is reviewing its '+mine.length+' holdings…');const refs=[],pk=await research([...new Set(mine.map(t=>t.ticker))],refs);
@@ -964,9 +997,11 @@ JSON: {"ticker":string|null,"legs":[{"kind":"stock"|"call"|"put","side":"long"|"
       {const nt=S.trades.at(-1);if(S.alpOk&&alpStock(nt))nt.alp={buy:{cid:'ne-'+nt.id+'-b',usd:+(nt.stake/fxOf(nt)).toFixed(2),st:'queued'}}}
       S.trades.push(spyCopy(S.trades.at(-1)));jr(src,'buy',tk,String(j.thesis||'').split(/(?<=[.!?])\s/)[0],{conf:String(j.confidence||'low'),stake,id:S.trades.at(-2).id});
       log.push(`${name} bought ${tk} for €${stake}${applied&&applied!==MODELS[m][1]?` (answered by ${applied})`:''}`);render();save()}
-    note.textContent=log.join(' · ')||'Nothing changed.';render();save()}
-  catch(e){note.textContent=(log.length?log.join(' · ')+' · then: ':'')+(e.code==='rate_limited'?'Claude usage limit hit; try later.':e.code==='not_granted'?'Claude access was not allowed for this page.':e.code?mcpMsg(e):(e.message||'stopped.'))}
-  finally{btn.disabled=false;btn.textContent=old;alpQueue();render();save()}};
+      catch(e){if(['rate_limited','not_granted'].includes(e?.code))throw e;if(e?.code==='need'){log.push(name+' is waiting for an answer');continue}
+        const why=e?.code?mcpMsg(e):(e?.message||'error');log.push(name+' stopped: '+why);jr(src,'skip','','stopped: '+why)}}
+    return {text:log.join(' · ')||'Nothing changed.'}}
+  catch(e){return {text:(log.length?log.join(' · ')+' · then: ':'')+(e.code==='rate_limited'?'Claude usage limit hit; try later.':e.code==='not_granted'?'Claude access was not allowed for this page.':e.code?mcpMsg(e):(e.message||'stopped.'))}}
+  finally{alpQueue();render();save()}}
 // screenshot → same preview form as typed trades; nothing saves until you confirm
 $('#shot').onclick=()=>$('#shotIn').click();
 $('#shotIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1124,7 +1159,7 @@ function alpRender(){const n=alpTodo().length,b=$('#alpSend'),nt=$('#alpNote');b
   nt.hidden=!S.alpOk&&!S.alpErr;if(!S.alpOk&&S.alpErr)nt.textContent='Alpaca paper account not reached: '+S.alpErr;else if(S.alpOk)nt.textContent=`Alpaca paper account: $${Math.round(S.alpAcct?.equity||0).toLocaleString('en-US')}${S.alpAcct?.at?' as of '+new Date(S.alpAcct.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Bot stock trades are copied there; fills arrive when you refresh prices.`}
 $('#alpSend').onclick=async()=>{if(!mcp)return;const b=$('#alpSend');b.disabled=true;const r=await alpSend();b.disabled=false;
   alpQueue();render();save();$('#alpNote').textContent=`${r.ok} sent to Alpaca${r.fail?`, ${r.fail} failed (see the trade)`:''}. Refresh prices to see the fills.`};
-$('#refresh').onclick=async()=>{const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
+$('#refresh').onclick=async()=>{pullInbox();const tks=[...new Set([...S.watch,...S.trades.filter(t=>!t.closed&&t.src!=='cash').map(t=>t.ticker)])];if(!tks.length||!mcp)return;
   const b=$('#refresh');b.disabled=true;srcDown={};let fatal=null,fails=0,done=0;const prog=()=>b.textContent=`Refreshing ${done}/${tks.length}…`;prog();
   // fetch only the days not saved yet (3 days of overlap catch revised closes); new tickers get 90 days, and open expiries keep their history
   const early=S.trades.filter(t=>!t.closed).flatMap(t=>t.legs.map(l=>l.exp)).sort()[0];
@@ -1217,6 +1252,7 @@ $('#nTk').onchange=$('#nD').onchange=()=>{const {tk,d}=nPick();drawWhy(tk+'|'+d)
 /* ---------- misc events ---------- */
 const addTk=()=>{const tk=$('#addTk').value.trim().toUpperCase();if(/^[A-Z][A-Z.\-]{0,7}$/.test(tk)&&!S.watch.includes(tk)){S.watch.push(tk);render();save()}$('#addTk').value=''};
 $('#addTkB').onclick=addTk;$('#addTk').addEventListener('keydown',e=>{if(e.key==='Enter')addTk()});
+$('#macSave').onclick=()=>{const v=$('#macUrl').value.trim();if(v&&!/^https:\/\/[^/\s]+\/mcp\/[A-Za-z0-9_-]{32,}$/.test(v)){$('#macNote').textContent='That doesn’t look like the link nulledge-setup.mjs printed (https://….ts.net/mcp/ followed by a long key).';return}S.macUrl=v||undefined;render();save()};
 $('#dsrc').onchange=e=>{S.dsrc=e.target.value;srcDown={};newsCache&&Object.keys(newsCache).forEach(k=>delete newsCache[k]);save()};
 $('#cfg').addEventListener('change',e=>{const k=e.target.dataset.cfg,v=+e.target.value;if(k&&v>=0){S.cfg[k]=v;if(k==='rate')RATE=v/100;autoClose();save();e.target.blur();render()}});
 $('#trades').addEventListener('change',e=>{const tg=e.target.dataset.tag;if(tg){S.trades.find(t=>t.id===tg).tag=e.target.value||undefined;save();return}

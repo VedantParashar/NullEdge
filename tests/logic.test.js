@@ -181,6 +181,13 @@ setTimeout(async()=>{const seen=[];const m0=mcp;mcp={callTool:async(sv,tool)=>{s
   if(a.structuredContent.ok!=='quotes'||seen.join(',')!=='host:nulledge-data,NullEdge Data,NullEdge Data'||lxVia!=='remote')throw new Error('remote route '+seen);
   seen.length=0;mcp={callTool:async(sv)=>{seen.push(sv);throw {code:'tool_error',message:'boom'}}};lxVia='';let er=null;try{await callL('quotes',{})}catch(e){er=e}
   if(er?.code!=='tool_error'||seen.join(',')!=='host:nulledge-data')throw new Error('a real tool error must not fall through '+seen);mcp=m0;lxVia=''},95);
+// scheduled bots: their batches land in the inbox and are applied once; the bot view stays small and secret-free in backups
+{const t0=S.trades.length,nb={id:'ib1',src:'c:opus',ticker:'IBX',S0:50,stake:60,fx:.92,opened:today(),openedAt:Date.now(),thesis:'t',legs:[{kind:'stock',side:1,K:0,exp:addDays(90),prem:50,iv:0}]},tw={...nb,id:'ib2',src:'spy',parent:'ib1',ticker:'SPY',S0:700,legs:[{kind:'stock',side:1,K:0,exp:addDays(90),prem:700,iv:0}]};
+ const box={probe:1,b100:{trades:[nb,tw,{id:'bad',ticker:'X'}],runs:[{src:'c:opus',act:'buy',tk:'IBX'}],watch:['IBX']},b200:JSON.stringify({closes:[{id:'ib1',closed:{date:today(),at:Date.now(),S:55,V:55}}]})};
+ const r1=applyInbox(box),r2=applyInbox(box);console.log('inbox applied',r1.n,'then',r2.n,'done',S.inboxDone.join(','));
+ if(r1.n!==3||r2.n!==0||S.trades.length!==t0+2||!S.trades.find(x=>x.id==='ib1').closed||!S.watch.includes('IBX'))throw new Error('applyInbox');
+ S.macUrl='https://mac.example.ts.net/mcp/'+'k'.repeat(32);const bv=JSON.parse(botView());if(bv.macUrl!==S.macUrl||!bv.trades.some(x=>x.id==='ib1')||'hist' in bv||exportObj().data.macUrl)throw new Error('botView '+Object.keys(bv));
+ S.trades=S.trades.filter(x=>!x.id.startsWith('ib'));S.watch=S.watch.filter(x=>x!=='IBX');delete S.macUrl;S.inboxDone=[]}
 // accounts: the Real money view counts only your real trades and their twins and copies; the bots always count
 {const mk=(id,acct)=>({id,src:'me',acct,ticker:'ACX',S0:100,stake:20,fx:1,opened:today(),openedAt:Date.now()-36e5,legs:[{kind:'stock',side:1,K:0,exp:addDays(30),prem:100,iv:0}]});
  S.px.ACX={c:110,prev:100,d:today()};const r1=mk('ac1','real'),p1=mk('ac2'),c1={...p1,id:'ac2c',src:'hold',parent:'ac2'},b1={...p1,id:'ac3',src:'c:opus'};S.trades.push(r1,p1,c1,b1);
