@@ -335,7 +335,7 @@ const BUILT={me:['You','Your own trades.'],spy:['S&P 500 (SPY)','The same money 
   fadeMove:['Fade the move','Bets against the last daily move: up day buys a put, down day buys a call.'],
   stops:['Your trade with exits','Your exact trade, closed at the take-profit or stop below instead of held to expiry.'],
   house:['The house','Sells the options you bought. Stake = Reg-T style margin (house margin % of the stock − out-of-the-money amount + premium, floor 10%). Wins when you lose; a short call can lose without limit.']};
-const blank={version:2,trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','c:opus','c:opus7','c:sonnet','c:haiku','spy','random','cash'],fired:[],lastFire:{},stake:20,
+const blank={version:2,gone:['s4vk62er'],trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','c:opus','c:opus7','c:sonnet','c:haiku','spy','random','cash'],fired:[],lastFire:{},stake:20,
   cfg:{rate:4.25,slip:2,fee:0,fx:.92,botBank:500,botMin:50,botMax:100,spyDiv:1.2,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'edge',divs:{},draw:{},bad:{},runs:[],volNow:{},names:{},why:{},sectors:{},models:['opus','opus7','sonnet','haiku'],tv:{who:['me','c:opus','c:opus7','c:sonnet','c:haiku'],stat:'all'},eq:['me','c:opus','c:opus7','c:sonnet','c:haiku'],updatedAt:0};
 let S=JSON.parse(JSON.stringify(blank));
 const CFG={rate:['USD interest rate, %/yr',.05],botBank:['Bot bankroll each, €',10],botMin:['Bot stake min, €',1],botMax:['Bot stake max, €',1],fx:['€ per $ (new trades)',.0001],spyDiv:['S&P dividend yield, %/yr',.1],slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
@@ -405,7 +405,7 @@ function attrib(t){if(t.pending)return null;const S1=t.closed?t.closed.S:px(t.ti
     p+=l.side*(b-a);ti+=l.side*(c-b);vo+=l.side*(d-c)}const fx=fxOf(t);return {p:fx*u*p,t:fx*u*ti,v:fx*u*vo,S1}}
 
 /* ---------- storage: one JSON doc per person, in their private space ---------- */
-let docRef=null,bvRef=null,inboxRef=null,lastBv='',loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
+let docRef=null,bvRef=null,inboxRef=null,lastBv='',lastAt=0,loaded=false,saving=Promise.resolve(),saveT=0,dl=null;
 // Bots that run on their own (the scheduled runner, bots/run.cjs) read a small copy of what they need (botview) and
 // leave their trades in an inbox doc as batches b<time>. Each batch is applied once (S.inboxDone) and never deleted
 // here, so nothing is lost if this page and a scheduled run overlap.
@@ -438,12 +438,29 @@ function prune(level=0){const keep=new Set([...S.watch,...S.trades.filter(t=>!t.
   for(const k of Object.keys(S.hist))keep.has(k)?S.hist[k]=S.hist[k].slice(-rows):delete S.hist[k];
   const w=Object.keys(S.why);if(w.length>whyN)for(const k of w.slice(0,w.length-whyN))delete S.why[k];
   if(S.runs?.length>runN)S.runs.splice(0,S.runs.length-runN)}
+// two open copies (phone and laptop) used to overwrite each other: the last save won and the other copy's trades vanished.
+// Now every save first folds in what the other copy saved: trades from both are kept, and a closed or voided trade beats an open one.
+// shortcut: “Restore” on a voided trade loses to a copy that still has it voided; per-trade edit times would fix that if it matters
+const rankT=t=>t.void?3:t.closed&&!t.closed.auto?2:t.closed?1:0;
+function mergeIn(R){if(!R||!Array.isArray(R.trades))return 0;let n=0;const gone=new Set([...(S.gone||[]),...(R.gone||[])]),mine=new Map(S.trades.map(t=>[t.id,t]));
+  for(const r of R.trades){if(gone.has(r.id)||gone.has(r.parent))continue;const m=mine.get(r.id);
+    if(!m){S.trades.push(r);mine.set(r.id,r);n++}else if(rankT(r)>rankT(m)){Object.assign(m,r);n++}}
+  const k=S.trades.length;S.trades=S.trades.filter(t=>!gone.has(t.id)&&!gone.has(t.parent));n+=k-S.trades.length;S.gone=[...gone].slice(-500);
+  S.inboxDone=[...new Set([...(S.inboxDone||[]),...(R.inboxDone||[])])];
+  const key=x=>[x.run,x.src,x.tk,x.act].join('|'),have=new Set((S.runs||[]).map(key));
+  for(const x of R.runs||[])if(!have.has(key(x))){(S.runs??=[]).push(x);n++}if(S.runs)S.runs.sort((a,b)=>(a.at||0)-(b.at||0));
+  for(const tk of R.watch||[])if(!S.watch.includes(tk))S.watch.push(tk);
+  return n}
+// read the saved copy; if another device saved since we last looked, fold its changes into ours
+async function syncIn(){if(!docRef)return 0;const s=await docRef.get();if(!s.exists)return 0;const d=s.data();if(d.at===lastAt)return 0;
+  lastAt=d.at;const n=mergeIn(validate(JSON.parse(d.json)).d);if(n&&loaded)render();return n}
 function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;let json;for(let lv=0;lv<4;lv++){prune(lv);json=JSON.stringify(S);if(json.length<200000)break}
   if(json.length>220000)$('#syncNote').textContent=`Your saved data is getting large (${Math.round(json.length/1024)} KB of 256 KB). Export a JSON backup, then void or delete old copies.`;try{localStorage.setItem('nulledge',json)}catch(e){}
-  if(docRef)saving=saving.then(()=>docRef.set({json,at:S.updatedAt})).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'});
+  if(docRef)saving=saving.then(async()=>{try{if(await syncIn()){json=JSON.stringify(S);try{localStorage.setItem('nulledge',json)}catch(e){}}}catch(e){}
+    await docRef.set({json,at:S.updatedAt});lastAt=S.updatedAt}).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'});
   if(bvRef){const bv=botView();if(bv!==lastBv)saving=saving.then(()=>bvRef.set({json:bv,at:S.updatedAt})).then(()=>{lastBv=bv},()=>{})}}
 function save(){if(!loaded)return;S.updatedAt=Date.now();dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,700)}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else if(loaded)pullInbox()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else if(loaded){syncIn().then(n=>{if(n)save()},()=>{});pullInbox()}});
 const ours=o=>o&&(o.app==='nulledge'||o.app==='paper-desk');
 function validate(o){const d=ours(o)?o.data:o;
   if(!d||!Array.isArray(d.trades))throw new Error('no "trades" list found.');
@@ -458,7 +475,8 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
   if(db&&id){docRef=db.doc('data/users/'+id+'/state');bvRef=db.doc('data/users/'+id+'/botview');inboxRef=db.doc('data/users/'+id+'/inbox');const t=setTimeout(()=>$('#syncNote').textContent='Your saved data can’t be reached yet; showing this device’s copy.',10000);
     try{const s=await Promise.race([docRef.get(),new Promise((_,no)=>setTimeout(()=>no({code:'timeout'}),10000))]);clearTimeout(t);
       // keep whichever copy changed last (a phone that synced vs this device's offline edits)
-      if(s.exists){const r=validate(JSON.parse(s.data().json)).d;if((r.updatedAt||0)>=(S.updatedAt||0))adopt(r);else dirty=true}
+      // start from the newer copy, then fold in the other one: trades only this device had (or only the account had) are kept
+      if(s.exists){const r=validate(JSON.parse(s.data().json)).d,mine=S;lastAt=s.data().at;if((r.updatedAt||0)>=(S.updatedAt||0)){adopt(r);if(mergeIn(mine))dirty=true}else{mergeIn(r);dirty=true}}
       $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.';await pullInbox()}
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';
@@ -1316,7 +1334,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
     closeMine(t,P,at);render();save();return}
   const d=el.dataset.del;if(d){const t=S.trades.find(x=>x.id===d),hard=!t.closed&&t.opened===today();
     if(el.dataset.sure!=='1'){el.dataset.sure='1';el.textContent=hard?'Tap again to delete':'Tap again to void';return}
-    if(hard)S.trades=S.trades.filter(x=>x.id!==d&&x.parent!==d);else for(const x of S.trades)if(x.id===d||x.parent===d)x.void=true;render();save();return}
+    if(hard){S.trades=S.trades.filter(x=>x.id!==d&&x.parent!==d);(S.gone??=[]).push(d)}else for(const x of S.trades)if(x.id===d||x.parent===d)x.void=true;render();save();return}
   const uv=el.dataset.unvoid;if(uv){for(const x of S.trades)if(x.id===uv||x.parent===uv)delete x.void;render();save();return}
   const rt=el.dataset.rt;if(rt){const r=S.rules.find(x=>x.id===rt);r.on=!r.on;render();save();return}
   const rd=el.dataset.rd;if(rd){S.rules=S.rules.filter(x=>x.id!==rd);render();save()}});
