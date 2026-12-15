@@ -23,6 +23,24 @@ js=js.replace(/render\(\);view\(location.hash.slice\(1\)\);\n}$/,`render();loade
   if(Math.abs(t.stake-22.38)>0.01)throw new Error('stake '+t.stake);
   if(t.closed?.S==null&&t.closed?.V==null||t.closed.at!==new Date(od+'T18:14:05').getTime())throw new Error('not closed '+JSON.stringify(t.closed));
   console.log('shot ok: stake',t.stake,'closed',JSON.stringify(t.closed),'net',pl(t).net.toFixed(2));
+  // two different positions in one import: one closes a trade you already logged, the other is new and is logged and closed
+  const at=x=>new Date(od+'T'+x).getTime();
+  S.trades.push({id:'jp295',src:'me',ticker:'JPM',S0:294.37,stake:21.47,fx:0.9309,opened:od,openedAt:at('10:25:33'),legs:[{kind:'put',side:1,K:295,exp:addDays(3),prem:4.612,iv:0.28}]});
+  S.px.IWM={c:261,prev:262,d:today()};S.hist.IWM=[{d:od,o:261,h:262,l:260,c:261}];
+  sample.json=async()=>({trades:[
+    {ticker:'JPM',contracts:0.05,openDate:od,openTime:'10:25:00',fx:0.93088,legs:[{kind:'put',side:'long',strike:295,expiry:addDays(3),premium:4.612}],closed:{price:5.636,date:od,time:'16:16:00'},warnings:[]},
+    {ticker:'IWM',contracts:1,openDate:od,openTime:'16:26',fx:0.93062,legs:[{kind:'put',side:'long',strike:255,expiry:addDays(1),premium:0.091}],closed:{price:0.109,date:od,time:'16:27'},warnings:[]}]});
+  await $('#shotIn').onchange({target:{files:[{},{}],value:''}});
+  const jp=S.trades.find(x=>x.id==='jp295');
+  if(jp.closed?.at!==at('16:16:00')||jp.closed.V!==5.636)throw new Error('JPM 295 not closed at 16:16: '+JSON.stringify(jp.closed));
+  if(S.trades.some(x=>x.src==='me'&&x.ticker==='JPM'&&x.id!=='jp295'&&x.id!==t.id))throw new Error('JPM close logged a duplicate trade');
+  $('#save').onclick();
+  const iw=S.trades.find(x=>x.src==='me'&&x.ticker==='IWM');
+  if(!iw)throw new Error('IWM not logged: '+$('#nlNote').textContent+' | '+$('#fSum').textContent);
+  if(iw.openedAt!==at('16:26:00')||iw.closed?.at!==at('16:27:00')||iw.closed.V!==0.109)throw new Error('IWM times '+JSON.stringify({o:iw.openedAt,c:iw.closed}));
+  if(iw.legs[0].prem!==0.091||Math.abs(iw.stake-8.47)>0.01)throw new Error('IWM premium/stake '+iw.legs[0].prem+' '+iw.stake);
+  if(shotQ.length)throw new Error('queue not empty');
+  console.log('multi ok: JPM',pl(jp).net.toFixed(2),'IWM',pl(iw).net.toFixed(2));
 })().catch(e=>{console.error(e);process.exit(1)});
 }`);
 if(js.length===before)throw new Error('harness hook not found');

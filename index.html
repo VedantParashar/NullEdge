@@ -893,13 +893,13 @@ $('#addLeg').onclick=()=>{legs.push({kind:'put',side:1,exp:legs[0]?.exp||nextFri
 $('#manual').onclick=()=>openForm({});
 document.addEventListener('click',e=>{const f=e.target.closest('[data-facct]');if(f){fAcct=f.dataset.facct;drawAcct();return}
   const v=e.target.closest('[data-acctview]');if(v){S.acctView=v.dataset.acctview;render();save();return}
-  const sa=e.target.closest('[data-setacct]');if(sa){const t=S.trades.find(x=>x.id===sa.dataset.id);if(t){t.acct=sa.dataset.setacct;render();save()}}});$('#cancel').onclick=()=>$('#form').hidden=true;
+  const sa=e.target.closest('[data-setacct]');if(sa){const t=S.trades.find(x=>x.id===sa.dataset.id);if(t){t.acct=sa.dataset.setacct;render();save()}}});$('#cancel').onclick=()=>{$('#form').hidden=true;shot=null;if(shotQ.length)setTimeout(shotNext)};
 $('#save').onclick=()=>{const d=buildDraft();if(!d||!d.tk||!(d.stake>0)||!d.L.length){$('#fSum').textContent='Fill in ticker, stock price, stake and at least one leg.';return}
   const t={id:uid(),src:$('#fSrc').value,ticker:d.tk,S0:d.S0,stake:d.stake,fx:d.fx,opened:d.od,openedAt:d.at,thesis:$('#fTh').value.trim(),legs:d.L,loggedAt:Date.now(),...($('#fSrc').value==='me'?{acct:fAcct}:{})};if(t.acct)S.lastAcct=t.acct;
   S.trades.push(t);if(t.src==='me')S.trades.push(...shadows(t));
   // the S&P twin starts at SPY's minute price at the same moment
   if(shot?.spy&&t.openedAt===shot.at){const c=S.trades.find(x=>x.parent===t.id&&x.src==='spy');if(c){c.S0=shot.spy;c.legs[0].prem=shot.spy;delete c.pending;delete c.fillAt}}if(!S.watch.includes(d.tk))S.watch.push(d.tk);
-  if(shot?.close&&t.src==='me'&&shot.close.at>=tOpen(t))closeMine(t,shot.close.P,shot.close.at);shot=null;
+  if(shot?.close&&t.src==='me'&&shot.close.at>=tOpen(t))closeMine(t,shot.close.P,shot.close.at);shot=null;if(shotQ.length)setTimeout(shotNext);
   if(!S.px[d.tk])S.px[d.tk]={c:d.S0,d:today(),manual:true};$('#form').hidden=true;$('#nl').value='';$('#nlNote').textContent='Saved. The comparison strategies copied it.';render();save()};
 
 /* ---------- Claude ---------- */
@@ -1027,7 +1027,7 @@ $('#shotIn').onchange=async e=>{const fs=[...e.target.files].slice(0,3);e.target
   const lim=await sample.limits?.().catch(()=>null);if(lim&&!lim.images){$('#nlNote').textContent='Reading images isn\u2019t available in this view. Type the trade instead.';return}
   const imgs=await Promise.all(fs.map(async f=>{try{const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
     c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',.85))}catch(err){return f}}));
-  const j=await ask($('#shot'),`${imgs.length>1?`These ${imgs.length} screenshots are from a broker app (e.g. XTB, Trade Republic, IBKR) and show the SAME position, scrolled to different parts: combine what they show into one trade.`:'This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history.'} Today is ${today()} (${dow(today())}). Extract ONE trade as JSON:
+  const j=await ask($('#shot'),`${imgs.length>1?`These ${imgs.length} screenshots are from a broker app (e.g. XTB, Trade Republic, IBKR). They may show the SAME position scrolled to different parts (combine them into one trade) or DIFFERENT positions (one trade each; different ticker, strike, expiry or open time = different position).`:'This is a screenshot from a broker app (e.g. XTB, Trade Republic, IBKR) showing an options order ticket, a position or a trade history.'} Today is ${today()} (${dow(today())}). Reply JSON {"trades":[trade, ...]}, one entry per position, each trade:
 {"ticker":"TSLA","underlying":number|null,"stake":number|null,"contracts":number|null,"openDate":"YYYY-MM-DD"|null,"openTime":"HH:MM:SS"|null,"fx":number|null,"thesis":"","legs":[{"kind":"call"|"put"|"stock","side":"long"|"short","strike":number|null,"expiry":"YYYY-MM-DD"|null,"premium":number|null}],"closed":{"price":number,"date":"YYYY-MM-DD","time":"HH:MM:SS"}|null,"account":"demo"|"real"|null,"warnings":[string]}
 Read carefully:
 - Position screens usually don't show the stock price: then underlying is null. That is normal, not a warning.
@@ -1040,17 +1040,23 @@ Read carefully:
 - If a break-even is shown and no per-share premium: a long put's premium = strike − break-even; a long call's = break-even − strike. Say in warnings that you derived it.
 - The selected Put/Call tab and Buy/Sell button decide kind and side. Ignore marketing figures like "Max profit".
 - Expiry like "11 December 2026 (7 days)" → "2026-12-11".
+- XTB closed-trade header "Buy Put, 15.12.2026, 255.00, 1.00 @ 0.109" = Buy Put, EXPIRY 2026-12-15, strike 255, volume 1 contract @ CLOSE price 0.109. That price is not the premium: the premium is "Open price".
 - account = "demo" if the screen says DEMO, Demo account or paper/virtual trading; "real" if it clearly says Real/Live account; otherwise null.
 - A CLOSED position or history entry shows a "Close price" and "Close time": set closed = {price: close price per share, date and time of the close as shown}. Otherwise closed = null. "Open price" stays the premium.
 - warnings: at most 3, under 12 words each, only real guesses or conflicts. Never restate clearly labelled values, profit, or that something is missing. Use null for anything not visible.`,$('#nlNote'),{images:imgs});
-  if(!j)return;const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
+  if(!j)return;shotQ=(Array.isArray(j.trades)?j.trades:[j]).filter(x=>x&&typeof x.ticker==='string').slice(0,6);shotN=shotQ.length;shotDone=[];
+  if(!shotN){$('#nlNote').textContent='No trade found on the screenshot.';return}return shotNext()};
+// several positions in one go: closes of trades you already logged apply at once, each new trade opens its own preview form in turn
+let shotQ=[],shotN=0,shotDone=[];
+function shotNext(){const j=shotQ.shift();return j?shotOne(j,shotN-shotQ.length):null}
+async function shotOne(j,k){const tk=typeof j.ticker==='string'?j.ticker.toUpperCase().replace(/\.US$/,''):'',od=/^\d{4}-\d{2}-\d{2}$/.test(j.openDate)?j.openDate:null,extra=[];let S0=num(j.underlying);
   // a screenshot of a closed position closes your matching open trade instead of logging a new one
   let shotClose=null;const cp=num(j.closed?.price),cd=/^\d{4}-\d{2}-\d{2}$/.test(j.closed?.date)?j.closed.date:null;
   if(cp!=null&&cd&&tk){const L=(Array.isArray(j.legs)?j.legs:[]).filter(l=>l?.kind==='call'||l?.kind==='put');
     const m=S.trades.find(t=>t.src==='me'&&(!t.closed||t.closed.auto)&&!t.void&&t.ticker===tk&&t.legs.filter(isOpt).length===L.length&&L.every(l=>t.legs.some(x=>isOpt(x)&&x.kind===l.kind&&(num(l.strike)==null||Math.abs(x.K-num(l.strike))<.01)&&(!l.expiry||x.exp===l.expiry))));
     const at=Math.min(new Date(cd+'T'+(hhmm(j.closed.time)||'16:00')).getTime(),Date.now());if(m&&!(at>=tOpen(m))){$('#nlNote').textContent='The close time on this screenshot is before the trade opened. Use “Log your exit” on the trade instead.';return}
     if(!m)shotClose={P:cp,at};else{
-    closeMine(m,cp,at);render();save();$('#nlNote').textContent=`Closed your ${legLabel(m)} at $${cp} on ${shortD(cd)}: ${eur(pl(m)?.net)}. It’s now under Trades.`;return}}
+    closeMine(m,cp,at);render();save();shotDone.push(`Closed your ${tk} ${legLabel(m)} at $${cp} on ${shortD(cd)}: ${eur(pl(m)?.net)}.`);$('#nlNote').textContent=shotDone.join(' ')+' It’s now under Trades.';return shotNext()}}
   const hm0=hhmm(j.openTime),oT=od&&hm0?new Date(od+'T'+hm0).getTime():null;let spyAt=null;
   if(tk&&oT&&mcp&&Date.now()-oT<6*864e5)try{const r=await callL('bars',{tickers:[tk,'SPY'],timeframe:'1Min',from:od});
     const at=x=>{const b=(pj(r)?.bars?.[x]||[]).filter(y=>y.c>0&&Date.parse(y.t)<=oT).at(-1);return b&&oT-Date.parse(b.t)<36e5?b.c:null};
@@ -1067,9 +1073,10 @@ Read carefully:
   if(o0&&(num(o0.strike)==null||!o0.expiry))extra.push('Strike or expiry not on the screenshot. Pick it together with a screenshot of the top of the position (Buy Call, date, strike).');
   if(!oAt&&od===today())extra.push('Open time not visible on the screenshot, so it uses now. Scroll until “Open time” shows and drop it again for the right entry price.');
   if(shotClose)extra.unshift(`This position is already closed: saving logs it and closes it at $${shotClose.P}.`);
+  if(shotN>1)extra.unshift(`Trade ${k} of ${shotN} from your screenshots.`);
   openForm({shot:{at:oAt<=Date.now()?oAt:null,close:shotClose,spy:spyAt},ticker:tk,S0,stake,od,acct:j.account==='real'?'real':j.account==='demo'?'practice':undefined,fx:num(j.fx)>.5&&num(j.fx)<1.5?num(j.fx):null,thesis:String(j.thesis||''),
     legs:(Array.isArray(j.legs)?j.legs:[]).filter(l=>['call','put','stock'].includes(l?.kind)).map(l=>({kind:l.kind,side:l.side==='short'?-1:1,K:num(l.strike),exp:/^\d{4}-\d{2}-\d{2}$/.test(l.expiry)?l.expiry:null,prem:num(l.premium)}))},
-    ['Read from a screenshot: check the fields before saving.',...extra,...(Array.isArray(j.warnings)?j.warnings:[]).slice(0,3).map(String)])};
+    ['Read from a screenshot: check the fields before saving.',...extra,...(Array.isArray(j.warnings)?j.warnings:[]).slice(0,3).map(String)])}
 let draftRule=null;
 $('#ruleB').onclick=async()=>{const txt=$('#ruleNl').value.trim();if(!txt)return;
   const j=await ask($('#ruleB'),`Turn this trading rule into JSON. Reply JSON only:

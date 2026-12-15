@@ -311,6 +311,11 @@ Honest limits:
 - Screenshot import (XTB): reads Volume (contracts) to work out the stake,
   the exact open time, and a closed position you never logged is saved
   and closed in one step at the close price.
-  Up to 3 screenshots of one position are read together and combined.
+  Up to 3 screenshots are read together: parts of one position are
+  combined, different positions become separate trades. Closes of trades
+  already logged apply at once; each new trade gets its own preview in
+  turn, opened and closed at the times on the screen. XTB's closed-trade
+  header ("Buy Put, 15.12.2026, 255.00, 1.00 @ 0.109") is read as
+  expiry, strike, volume and CLOSE price, not the premium.
   The entry stock price (and the S&P twin's) is the minute price at the
   screenshot's open time, so the option's implied volatility is right.
