@@ -122,7 +122,7 @@ I built NullEdge with Claude as an AI pair programmer, which is why the commits 
 ## Tech stack
 
 - **One self-contained HTML file** (`index.html`): vanilla JavaScript, no framework, no build step, no backend.
-- **Runs as a Claude artifact**, using Claude's platform for storage (one private JSON document per user), AI calls (trade parsing, screenshot reading, the bots, explanations) and connectors.
+- **Runs as a Claude artifact**, using Claude's platform for storage (one private JSON document per user), AI calls (trade parsing, screenshot reading, the bots, explanations) and connectors. Two devices open at once merge their changes on every save instead of overwriting each other.
 - **Market data:** the free NullEdge data server on your computer (`local-server/`, a zero-dependency Node MCP server: Yahoo Finance prices, Google News and Yahoo headlines, Nasdaq earnings dates), or the [Bigdata.com](https://bigdata.com) connector. NullEdge tries your computer first and falls back automatically when a source is missing or out of credits.
 - **Charts:** [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) v4.2.3 (Apache-2.0), bundled inline; the portfolio chart is hand-drawn SVG.
 - **Tests:** a Node script covering pricing, strategies, rules, market hours, settlement, benchmarks and expiries.
