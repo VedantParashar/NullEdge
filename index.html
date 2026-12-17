@@ -419,7 +419,8 @@ function botView(){const bots=S.trades.filter(t=>t.src?.startsWith('c:')&&!t.voi
 const notBuyOnly=t=>t.src?.startsWith('c:')&&(t.legs.length>1||t.legs.some(g=>g.side<0));
 const BUYONLY_AT=Date.UTC(2026,11,14,14,45); // spreads opened before the rule keep running
 function voidSpreads(){let n=0;for(const t of S.trades)if(!t.closed&&!t.void&&(t.openedAt||0)>=BUYONLY_AT&&notBuyOnly(t))for(const x of S.trades)if(x.id===t.id||x.parent===t.id){x.void=true;x.voidWhy='Bots are buy-only (shares, or one bought call or put). This spread broke that rule, so it was cancelled.';n++}return n}
-function applyInbox(box){const done=new Set(S.inboxDone||[]),refused=new Set();let n=0;
+// the store hands back frozen objects: a trade pushed from it as-is could never be sold, closed or voided, so copy first
+function applyInbox(box){box=JSON.parse(JSON.stringify(box||{}));const done=new Set(S.inboxDone||[]),refused=new Set();let n=0;
   for(const k of Object.keys(box||{}).filter(k=>/^b\d+$/.test(k)).sort()){const fresh=!done.has(k);let b=box[k];if(typeof b==='string')try{b=JSON.parse(b)}catch(e){b=null}
     // a bot's sale is re-read on every pull: one that found its trade missing, or open again in another copy, still lands
     if(b&&typeof b==='object'&&!fresh)for(const c of Array.isArray(b.closes)?b.closes:[]){const t=S.trades.find(x=>x.id===c?.id);if(t&&!t.closed&&!t.void&&c.closed?.date){t.closed=c.closed;n++}}

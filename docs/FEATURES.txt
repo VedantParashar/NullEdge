@@ -194,6 +194,7 @@ Rules they follow:
   (trades from both kept, a sale or cancel wins, deletes stay deleted).
   The saved copy is gzip-compressed (about 2.5x smaller), so a busy week of bot trades stays under the 256 KB limit.
   A bot's sale is re-read on every inbox pull, so it still closes a trade that another copy had left open.
+  Trades the bots add through the inbox are copied in, so they can be sold, closed or voided like any other.
 - JSON export and import (versioned and checked), CSV export.
 - "How the numbers work" under More explains the pricing, the S&P twin,
   the luck range and the limits in plain words.

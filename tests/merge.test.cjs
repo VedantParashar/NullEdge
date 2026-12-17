@@ -24,3 +24,9 @@ console.log('merge ok:',n,'changes;',S.trades.map(t=>t.id).join(','));
   const big=JSON.stringify({trades:Array.from({length:400},(_,i)=>T('t'+i,{why:'Opus Short-term: the relief rally has played out — €'+i}))});
   const d=await P.pack(big,1),back=await P.unpack(d);ok(d.z&&back===big,'gzip round-trip');ok(await P.unpack({json:'{"a":1}'})==='{"a":1}','old plain copies still read');
   console.log('pack ok:',big.length,'→',JSON.stringify(d).length)})().catch(e=>{console.error(e);process.exit(1)});
+// trades that arrive through the inbox can be closed later, even though the store hands back frozen objects
+{const code=['notBuyOnly','BUYONLY_AT','voidSpreads','applyInbox'].map(pick).join('\n'),S={trades:[],inboxDone:[],watch:[]};
+ const freeze=o=>{if(o&&typeof o==='object'){Object.values(o).forEach(freeze);Object.freeze(o)}return o};
+ const box=freeze({b9:{trades:[T('amzn',{S0:259,stake:50,legs:[{side:1,kind:'call',K:260}]})]}});
+ new Function('S',code+';return applyInbox')(S)(box);const t=S.trades.find(x=>x.id==='amzn');t.closed={V:1};t.void=true;
+ ok(t.closed?.V===1&&t.void===true,'an inbox trade can be closed and voided');}
