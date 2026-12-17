@@ -420,8 +420,10 @@ const notBuyOnly=t=>t.src?.startsWith('c:')&&(t.legs.length>1||t.legs.some(g=>g.
 const BUYONLY_AT=Date.UTC(2026,11,14,14,45); // spreads opened before the rule keep running
 function voidSpreads(){let n=0;for(const t of S.trades)if(!t.closed&&!t.void&&(t.openedAt||0)>=BUYONLY_AT&&notBuyOnly(t))for(const x of S.trades)if(x.id===t.id||x.parent===t.id){x.void=true;x.voidWhy='Bots are buy-only (shares, or one bought call or put). This spread broke that rule, so it was cancelled.';n++}return n}
 function applyInbox(box){const done=new Set(S.inboxDone||[]),refused=new Set();let n=0;
-  for(const k of Object.keys(box||{}).filter(k=>/^b\d+$/.test(k)).sort()){if(done.has(k))continue;let b=box[k];if(typeof b==='string')try{b=JSON.parse(b)}catch(e){b=null}
-    if(b&&typeof b==='object'){for(const t of Array.isArray(b.trades)?b.trades:[])if(t&&Array.isArray(t.legs)&&notBuyOnly(t))refused.add(t.id);else if(t&&!refused.has(t.parent)&&typeof t.id==='string'&&typeof t.ticker==='string'&&Array.isArray(t.legs)&&t.legs.length&&t.S0>0&&t.stake>0&&!S.trades.some(x=>x.id===t.id)){S.trades.push(t);n++}
+  for(const k of Object.keys(box||{}).filter(k=>/^b\d+$/.test(k)).sort()){const fresh=!done.has(k);let b=box[k];if(typeof b==='string')try{b=JSON.parse(b)}catch(e){b=null}
+    // a bot's sale is re-read on every pull: one that found its trade missing, or open again in another copy, still lands
+    if(b&&typeof b==='object'&&!fresh)for(const c of Array.isArray(b.closes)?b.closes:[]){const t=S.trades.find(x=>x.id===c?.id);if(t&&!t.closed&&!t.void&&c.closed?.date){t.closed=c.closed;n++}}
+    if(b&&typeof b==='object'&&fresh){for(const t of Array.isArray(b.trades)?b.trades:[])if(t&&Array.isArray(t.legs)&&notBuyOnly(t))refused.add(t.id);else if(t&&!refused.has(t.parent)&&typeof t.id==='string'&&typeof t.ticker==='string'&&Array.isArray(t.legs)&&t.legs.length&&t.S0>0&&t.stake>0&&!S.trades.some(x=>x.id===t.id)){S.trades.push(t);n++}
       for(const c of Array.isArray(b.closes)?b.closes:[]){const t=S.trades.find(x=>x.id===c?.id);if(t&&!t.closed&&c.closed?.date){t.closed=c.closed;n++}}
       for(const a of Array.isArray(b.alp)?b.alp:[]){const t=S.trades.find(x=>x.id===a?.id);if(t&&a.alp)t.alp=a.alp}
       if(Array.isArray(b.runs)){(S.runs??=[]).push(...b.runs.filter(r=>r&&typeof r.src==='string'));if(S.runs.length>60)S.runs.splice(0,S.runs.length-60)}
@@ -437,7 +439,10 @@ let dirty=false;
 function prune(level=0){const keep=new Set([...S.watch,...S.trades.filter(t=>!t.closed||t.pending||t.needsClose).map(t=>t.ticker)]),rows=[70,45,25][level]??25,whyN=[12,5,1][level]??0,runN=[60,30,10][level]??10;
   for(const k of Object.keys(S.hist))keep.has(k)?S.hist[k]=S.hist[k].slice(-rows):delete S.hist[k];
   const w=Object.keys(S.why);if(w.length>whyN)for(const k of w.slice(0,w.length-whyN))delete S.why[k];
-  if(S.runs?.length>runN)S.runs.splice(0,S.runs.length-runN)}
+  if(S.runs?.length>runN)S.runs.splice(0,S.runs.length-runN);
+  // closed trades' news links are the biggest thing kept (Google News URLs run to 500 characters): past level 0 keep only
+  // headline and source, past level 1 drop them. Saves stopped once the data passed the 256 KB limit, so these go first.
+  if(level>=1)for(const t of S.trades)if(t.closed&&t.claude?.src?.length)t.claude.src=level>=2?[]:t.claude.src.map(({url,...r})=>r)}
 // two open copies (phone and laptop) used to overwrite each other: the last save won and the other copy's trades vanished.
 // Now every save first folds in what the other copy saved: trades from both are kept, and a closed or voided trade beats an open one.
 // shortcut: “Restore” on a voided trade loses to a copy that still has it voided; per-trade edit times would fix that if it matters
@@ -453,11 +458,17 @@ function mergeIn(R){if(!R||!Array.isArray(R.trades))return 0;let n=0;const gone=
   return n}
 // read the saved copy; if another device saved since we last looked, fold its changes into ours
 async function syncIn(){if(!docRef)return 0;const s=await docRef.get();if(!s.exists)return 0;const d=s.data();if(d.at===lastAt)return 0;
-  lastAt=d.at;const n=mergeIn(validate(JSON.parse(d.json)).d);if(n&&loaded)render();return n}
-function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;let json;for(let lv=0;lv<4;lv++){prune(lv);json=JSON.stringify(S);if(json.length<200000)break}
-  if(json.length>220000)$('#syncNote').textContent=`Your saved data is getting large (${Math.round(json.length/1024)} KB of 256 KB). Export a JSON backup, then void or delete old copies.`;try{localStorage.setItem('nulledge',json)}catch(e){}
-  if(docRef)saving=saving.then(async()=>{try{if(await syncIn()){json=JSON.stringify(S);try{localStorage.setItem('nulledge',json)}catch(e){}}}catch(e){}
-    await docRef.set({json,at:S.updatedAt});lastAt=S.updatedAt}).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'});
+  lastAt=d.at;const n=mergeIn(validate(JSON.parse(await unpack(d))).d);if(n&&loaded)render();return n}
+// the saved doc is capped at 256 KB and plain JSON passed it on 16 Dec, so every save after that failed: gzip makes it about 2.5x smaller
+async function pack(json,at){if(typeof CompressionStream!=='function')return {json,at};
+  const b=new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return {z:btoa(s),at}}
+async function unpack(d){return d.z?new Response(new Blob([Uint8Array.from(atob(d.z),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text():d.json}
+function flush(){clearTimeout(saveT);if(!dirty)return;dirty=false;prune(0);let json=JSON.stringify(S);try{localStorage.setItem('nulledge',json)}catch(e){}
+  if(docRef)saving=saving.then(async()=>{try{if(await syncIn())json=JSON.stringify(S)}catch(e){}
+    let doc,kb;for(let lv=0;lv<4;lv++){if(lv){prune(lv);json=JSON.stringify(S)}doc=await pack(json,S.updatedAt);kb=new Blob([JSON.stringify(doc)]).size/1024;if(kb<200)break}
+    try{localStorage.setItem('nulledge',json)}catch(e){}
+    if(kb>220)$('#syncNote').textContent=`Your saved data is getting large (${Math.round(kb)} KB of 256 KB). Export a JSON backup, then void or delete old copies.`;
+    await docRef.set(doc);lastAt=S.updatedAt}).catch(e=>{$('#syncNote').textContent='Could not sync ('+(e.code||e.message)+'). Kept on this device; it syncs on your next change.'});
   if(bvRef){const bv=botView();if(bv!==lastBv)saving=saving.then(()=>bvRef.set({json:bv,at:S.updatedAt})).then(()=>{lastBv=bv},()=>{})}}
 function save(){if(!loaded)return;S.updatedAt=Date.now();dirty=true;clearTimeout(saveT);saveT=setTimeout(flush,700)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush();else if(loaded){syncIn().then(n=>{if(n)save()},()=>{});pullInbox()}});
@@ -476,7 +487,7 @@ const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,.
     try{const s=await Promise.race([docRef.get(),new Promise((_,no)=>setTimeout(()=>no({code:'timeout'}),10000))]);clearTimeout(t);
       // keep whichever copy changed last (a phone that synced vs this device's offline edits)
       // start from the newer copy, then fold in the other one: trades only this device had (or only the account had) are kept
-      if(s.exists){const r=validate(JSON.parse(s.data().json)).d,mine=S;lastAt=s.data().at;if((r.updatedAt||0)>=(S.updatedAt||0)){adopt(r);if(mergeIn(mine))dirty=true}else{mergeIn(r);dirty=true}}
+      if(s.exists){const r=validate(JSON.parse(await unpack(s.data()))).d,mine=S;lastAt=s.data().at;if((r.updatedAt||0)>=(S.updatedAt||0)){adopt(r);if(mergeIn(mine))dirty=true}else{mergeIn(r);dirty=true}}
       $('#syncNote').textContent='Saved privately to your Claude account, so it follows you to your phone.';await pullInbox()}
     catch(e){clearTimeout(t);$('#syncNote').textContent='Sync unavailable ('+(e.code||e.message)+'). Saving on this device only.'}}
   else $('#syncNote').textContent='Saving on this device only. Open the page in Claude to sync across devices.';

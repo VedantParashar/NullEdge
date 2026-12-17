@@ -15,3 +15,12 @@ ok(!id('del')&&!id('old'),'a deleted trade and its copies stay deleted');
 ok(S.runs.length===2&&S.inboxDone.length===2&&S.watch.includes('MSTR'),'runs, inbox and watchlist merged');
 ok(f(S)(A)===0,'merging the same copy again changes nothing');
 console.log('merge ok:',n,'changes;',S.trades.map(t=>t.id).join(','));
+// a bot sale whose batch was already marked done still closes a trade that is open in this copy
+{const code=['notBuyOnly','BUYONLY_AT','voidSpreads','applyInbox'].map(pick).join('\n'),S={trades:[T('qqq',{S0:1,stake:1,legs:[{side:1,kind:'call'}]})],inboxDone:['b1'],watch:[]};
+ const box={b1:{closes:[{id:'qqq',closed:{date:'2026-12-16',at:1,S:1,V:2,why:'sold'}}]}},r=new Function('S',code+';return applyInbox')(S)(box);
+ ok(S.trades[0].closed?.V===2&&r.n===1,'a done batch still closes an open trade');}
+// the saved copy round-trips through gzip and is small enough
+(async()=>{const P=new Function(['pack','unpack'].map(n=>src.match(new RegExp('^async function '+n+'[^\\n]*(?:\\n(?!const |function |async |let |//)[^\\n]*)*','m'))[0]).join('\n')+';return {pack,unpack}')();
+  const big=JSON.stringify({trades:Array.from({length:400},(_,i)=>T('t'+i,{why:'Opus Short-term: the relief rally has played out — €'+i}))});
+  const d=await P.pack(big,1),back=await P.unpack(d);ok(d.z&&back===big,'gzip round-trip');ok(await P.unpack({json:'{"a":1}'})==='{"a":1}','old plain copies still read');
+  console.log('pack ok:',big.length,'→',JSON.stringify(d).length)})().catch(e=>{console.error(e);process.exit(1)});

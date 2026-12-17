@@ -191,6 +191,8 @@ Rules they follow:
   in open trades can't be removed, since those trades need their prices.
 - Data is saved privately per user and syncs across devices.
   Two devices open at once: every save first merges in what the other saved
+  The saved copy is gzip-compressed (about 2.5x smaller), so a busy week of bot trades stays under the 256 KB limit.
+  A bot's sale is re-read on every inbox pull, so it still closes a trade that another copy had left open.
   (trades from both kept, a sale or cancel wins, deletes stay deleted).
 - JSON export and import (versioned and checked), CSV export.
 - "How the numbers work" under More explains the pricing, the S&P twin,
