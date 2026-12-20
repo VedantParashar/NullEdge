@@ -30,3 +30,9 @@ console.log('merge ok:',n,'changes;',S.trades.map(t=>t.id).join(','));
  const box=freeze({b9:{trades:[T('amzn',{S0:259,stake:50,legs:[{side:1,kind:'call',K:260}]})]}});
  new Function('S',code+';return applyInbox')(S)(box);const t=S.trades.find(x=>x.id==='amzn');t.closed={V:1};t.void=true;
  ok(t.closed?.V===1&&t.void===true,'an inbox trade can be closed and voided');}
+// a withdrawal lowers a bot's free cash only, and reaches the other device
+{const S={cfg:{botBank:500},trades:[T('w1',{src:'c:opus',stake:60}),T('w2',{src:'c:opus',stake:40,closed:{V:0}})],flows:[{id:'f1',src:'c:opus',at:1,amt:-200}],inboxDone:[],watch:[],runs:[],gone:[]};
+ const cash=new Function('S','pl',pick('botCash')+';return botCash')(S,t=>({net:t.id==='w2'?-40:0}));
+ ok(cash('c:opus')===500-200-60-40&&cash('c:sonnet')===500,'withdrawal comes off free cash');
+ const B={...S,flows:[],trades:[]},m=new Function('S',['rankT','mergeIn'].map(pick).join('\n')+';return mergeIn')(B);m({trades:[],flows:S.flows});m({trades:[],flows:S.flows});
+ ok(B.flows.length===1,'withdrawals merge once');}

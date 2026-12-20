@@ -87,6 +87,7 @@ Rules they follow:
   - Stake between a min and max you set (default EUR 50-100), sized by the
     bot's own conviction.
   - Bankroll: each bot gets the same budget (default EUR 500, set under
+  Withdraw from a bot (Board, Claude investors): type a bot's new cash balance and the difference is recorded as a withdrawal (or a deposit if higher). It only changes the cash the bot can spend, never its P&L or league place, and it syncs to your other devices and the scheduled runner.
     Strategies). Cash free = bankroll + realised P&L - stakes in open
     trades. A bot never stakes more than its free cash; with less than
     the minimum stake free it opens nothing until it sells. Bots see their

@@ -164,6 +164,11 @@ blockquote.why{margin:12px 0 4px;padding:2px 0 2px 12px;border-left:2px solid va
     <p class="note" id="alpNote" hidden style="margin:8px 0 0"></p>
     <div class="row" id="cModels" aria-label="Which Claude models trade" style="margin-top:10px"></div>
     <p class="note" id="botNote" aria-live="polite" style="margin-bottom:0"></p>
+    <details class="adv" id="flowD"><summary>Withdraw from a bot</summary>
+      <p class="note">Set a bot's new cash balance and the difference is taken out as a withdrawal. Its trade results and league place don't change. A higher balance is recorded as a deposit.</p>
+      <div class="row"><select id="flowBot" aria-label="Bot" style="max-width:260px"></select><input id="flowAmt" type="number" min="0" step="1" inputmode="decimal" placeholder="New balance, €" aria-label="New balance in euros" style="max-width:160px"><button class="ghost" id="flowGo">Withdraw</button></div>
+      <p class="note" id="flowNote" aria-live="polite"></p><div id="flowList" class="note"></div>
+    </details>
     <details class="adv" id="journalD"><summary>What the bots decided, including holds and passes</summary><div id="journal"></div></details>
   </div>
 </div></section>
@@ -335,7 +340,7 @@ const BUILT={me:['You','Your own trades.'],spy:['S&P 500 (SPY)','The same money 
   fadeMove:['Fade the move','Bets against the last daily move: up day buys a put, down day buys a call.'],
   stops:['Your trade with exits','Your exact trade, closed at the take-profit or stop below instead of held to expiry.'],
   house:['The house','Sells the options you bought. Stake = Reg-T style margin (house margin % of the stock − out-of-the-money amount + premium, floor 10%). Wins when you lose; a short call can lose without limit.']};
-const blank={version:2,gone:['s4vk62er'],trades:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','c:opus','c:opus7','c:sonnet','c:haiku','spy','random','cash'],fired:[],lastFire:{},stake:20,
+const blank={version:2,gone:['s4vk62er'],trades:[],flows:[],rules:[],px:{},hist:{},ids:{},watch:[],show:['me','c:opus','c:opus7','c:sonnet','c:haiku','spy','random','cash'],fired:[],lastFire:{},stake:20,
   cfg:{rate:4.25,slip:2,fee:0,fx:.92,botBank:500,botMin:50,botMax:100,spyDiv:1.2,margin:20,tp:50,sl:50,cash:2,cool:3,maxOpen:3},metric:'edge',divs:{},draw:{},bad:{},runs:[],volNow:{},names:{},why:{},sectors:{},models:['opus','opus7','sonnet','haiku'],tv:{who:['me','c:opus','c:opus7','c:sonnet','c:haiku'],stat:'all'},eq:['me','c:opus','c:opus7','c:sonnet','c:haiku'],updatedAt:0};
 let S=JSON.parse(JSON.stringify(blank));
 const CFG={rate:['USD interest rate, %/yr',.05],botBank:['Bot bankroll each, €',10],botMin:['Bot stake min, €',1],botMax:['Bot stake max, €',1],fx:['€ per $ (new trades)',.0001],spyDiv:['S&P dividend yield, %/yr',.1],slip:['Slippage on options, %',.1],fee:['Fee per leg per side, €',.1],margin:['House margin, % of stock',1],tp:['Take-profit, %',5],sl:['Stop-loss, %',5],cash:['Cash rate, %/yr',.1],cool:['Rule cooldown, days',1],maxOpen:['Rule max open trades',1]};
@@ -414,7 +419,7 @@ function botView(){const bots=S.trades.filter(t=>t.src?.startsWith('c:')&&!t.voi
   const slim=t=>recent.has(t.id)?{...t,claude:t.claude?{...t.claude,src:[]}:undefined}:{id:t.id,src:t.src,ticker:t.ticker,S0:t.S0,stake:t.stake,fx:t.fx,opened:t.opened,openedAt:t.openedAt,legs:t.legs,closed:t.closed};
   const tr=[...open.map(t=>({...t,claude:t.claude?{...t.claude,src:[]}:undefined})),...S.trades.filter(t=>t.src==='spy'&&ids.has(t.parent)&&!t.closed),...bots.filter(t=>t.closed).map(slim)];
   const tks=new Set(tr.map(t=>t.ticker)),pick=o=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>tks.has(k)));
-  return JSON.stringify({v:1,updatedAt:S.updatedAt,macUrl:S.macUrl||'',cfg:S.cfg,models:S.models,alpOk:!!S.alpOk,inboxDone:S.inboxDone||[],watch:S.watch,bad:S.bad,trades:tr,names:pick(S.names),sectors:pick(S.sectors),earn:S.earn})}
+  return JSON.stringify({v:1,updatedAt:S.updatedAt,macUrl:S.macUrl||'',cfg:S.cfg,models:S.models,alpOk:!!S.alpOk,inboxDone:S.inboxDone||[],flows:S.flows||[],watch:S.watch,bad:S.bad,trades:tr,names:pick(S.names),sectors:pick(S.sectors),earn:S.earn})}
 // bots are buy-only (one leg, never sold): XTB lets retail clients only buy options
 const notBuyOnly=t=>t.src?.startsWith('c:')&&(t.legs.length>1||t.legs.some(g=>g.side<0));
 const BUYONLY_AT=Date.UTC(2026,11,14,14,45); // spreads opened before the rule keep running
@@ -456,6 +461,7 @@ function mergeIn(R){if(!R||!Array.isArray(R.trades))return 0;let n=0;const gone=
   const key=x=>[x.run,x.src,x.tk,x.act].join('|'),have=new Set((S.runs||[]).map(key));
   for(const x of R.runs||[])if(!have.has(key(x))){(S.runs??=[]).push(x);n++}if(S.runs)S.runs.sort((a,b)=>(a.at||0)-(b.at||0));
   for(const tk of R.watch||[])if(!S.watch.includes(tk))S.watch.push(tk);
+  for(const f of R.flows||[])if(!(S.flows??=[]).some(x=>x.id===f.id)){S.flows.push(f);n++}
   return n}
 // read the saved copy; if another device saved since we last looked, fold its changes into ours
 async function syncIn(){if(!docRef)return 0;const s=await docRef.get();if(!s.exists)return 0;const d=s.data();if(d.at===lastAt)return 0;
@@ -477,6 +483,7 @@ const ours=o=>o&&(o.app==='nulledge'||o.app==='paper-desk');
 function validate(o){const d=ours(o)?o.data:o;
   if(!d||!Array.isArray(d.trades))throw new Error('no "trades" list found.');
   d.trades.forEach((t,i)=>{if(!t||typeof t.ticker!=='string'||!Array.isArray(t.legs)||!t.legs.length||!(t.S0>0)||!(t.stake>0))throw new Error('trade '+(i+1)+' is missing ticker, legs, stock price or stake.')});
+  d.flows=(Array.isArray(d.flows)?d.flows:[]).filter(f=>f&&typeof f.src==='string'&&Number.isFinite(f.amt));
   (d.rules||[]).forEach((r,i)=>{if(!r||!r.id||!r.trigger||!['each_trade','daily_move'].includes(r.trigger.type)||!Array.isArray(r.legs))throw new Error('rule '+(i+1)+' is malformed.')});
   return {d,meta:ours(o)?o:null}}
 const adopt=d=>{S={...JSON.parse(JSON.stringify(blank)),...d,cfg:{...blank.cfg,...d.cfg},tv:{...blank.tv,...d.tv},eq:d.eq||blank.eq.slice()}};
@@ -568,6 +575,8 @@ const shortD=d=>new Date(d+'T12:00').toLocaleDateString('en',{month:'short',day:
 const asOf=p=>!p?'no price':p.manual?'typed '+shortD(p.d):p.d<today()?'as of '+shortD(p.d)+' close':shortD(p.d)+' latest (live, not a close)';
 function render(){alpRender();
   $('#cModels').innerHTML=Object.entries(MODELS).map(([k,[n]])=>`<button class="ghost" style="min-height:36px;padding:0 12px" data-model="${k}" aria-pressed="${S.models.includes(k)}">${S.models.includes(k)?'✓ ':''}${n.replace('Claude ','')} · €${Math.max(0,botCash('c:'+k)).toFixed(0)}</button>`).join('');$('#bankAmt').textContent=S.cfg.botBank;
+  {const cur=$('#flowBot').value;$('#flowBot').innerHTML=Object.entries(MODELS).map(([k,[n]])=>`<option value="c:${k}"${'c:'+k===cur?' selected':''}>${n.replace('Claude ','')} · €${botCash('c:'+k).toFixed(2)} free</option>`).join('');
+   $('#flowList').innerHTML=(S.flows||[]).slice(-8).reverse().map(f=>`${new Date(f.at).toLocaleDateString()} · ${esc(srcName(f.src))} · ${f.amt<0?'withdrew':'deposited'} ${f.amt<0?'−':'+'}€${Math.abs(f.amt).toFixed(2)}`).join('<br>')}
   {const cur=$('#nTk').value||'MARKET';$('#nTk').innerHTML=['MARKET',...S.watch].map(tk=>`<option value="${esc(tk)}"${tk===cur?' selected':''}>${tk==='MARKET'?'Whole market':esc(tk)}</option>`).join('');if(!$('#nD').value)$('#nD').value=today()}
   const st=stats(),all=[...Object.keys(BUILT),...S.rules.map(r=>'r:'+r.id)];
   const MAIN=['me','c:opus','c:opus7','c:sonnet','c:haiku','spy'],chip=s=>`<button class="chip" data-s="${esc(s)}" aria-pressed="${S.show.includes(s)}">${esc(srcName(s))}</button>`,rest=all.filter(s=>!MAIN.includes(s));
@@ -965,8 +974,12 @@ async function askModel(m,prompt){const [,model,tier]=MODELS[m],p=prompt+'\nOutp
   const mm=String(r.text||'').match(/\{[\s\S]*\}/);if(!mm)throw {message:MODELS[m][0]+' did not reply with JSON.'};return {j:JSON.parse(mm[0]),applied:r.modelApplied||null}}
 const MAXPOS=6;
 // a bot's spendable cash: its bankroll plus realised P&L, minus the stakes its open trades tie up
-function botCash(src){let c=S.cfg.botBank;for(const t of S.trades)if(t.src===src&&!t.void)c+=t.closed?(pl(t)?.net||0):-t.stake;return c}
+function botCash(src){let c=S.cfg.botBank;for(const f of S.flows||[])if(f.src===src)c+=f.amt;for(const t of S.trades)if(t.src===src&&!t.void)c+=t.closed?(pl(t)?.net||0):-t.stake;return c}
 const cashLine=src=>`Cash free now: €${Math.max(0,botCash(src)).toFixed(0)} of your €${S.cfg.botBank} bankroll (a new position needs €${Math.min(S.cfg.botMin,S.cfg.botMax)} or more; selling frees its stake plus or minus its result).`;
+// a withdrawal is a cash flow, not a loss: it only lowers what the bot can spend, never its P&L or league score
+$('#flowGo').onclick=()=>{const src=$('#flowBot').value,to=parseFloat($('#flowAmt').value),now=botCash(src),amt=Math.round((to-now)*100)/100;
+  if(!(to>=0))return $('#flowNote').textContent='Type the balance the bot should have left, in €.';if(!amt)return $('#flowNote').textContent='That is already its balance.';
+  (S.flows??=[]).push({id:uid(),src,at:Date.now(),amt});$('#flowAmt').value='';$('#flowNote').textContent=`${srcName(src)}: ${amt<0?'withdrew':'deposited'} €${Math.abs(amt).toFixed(2)}; it now has €${botCash(src).toFixed(2)} free.`;render();save()};
 $('#askClaude').onclick=async()=>{const btn=$('#askClaude'),note=$('#botNote'),old=btn.textContent,models=S.models.filter(m=>MODELS[m]);
   if(!mcp||!sample){note.textContent='The Claude investors need this page opened in Claude, with market data from your computer or Bigdata.com.';return}
   if(!models.length){note.textContent='Pick at least one model (Opus, Sonnet, Haiku).';return}
