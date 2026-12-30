@@ -36,3 +36,8 @@ console.log('merge ok:',n,'changes;',S.trades.map(t=>t.id).join(','));
  ok(cash('c:opus')===500-200-60-40&&cash('c:sonnet')===500,'withdrawal comes off free cash');
  const B={...S,flows:[],trades:[]},m=new Function('S',['rankT','mergeIn'].map(pick).join('\n')+';return mergeIn')(B);m({trades:[],flows:S.flows});m({trades:[],flows:S.flows});
  ok(B.flows.length===1,'withdrawals merge once');}
+// whole contracts: units follow the contract count, and an iron condor risks its width minus the credit
+{const f=new Function('S',['net','units','riskPS'].map(pick).join('\n')+'\nconst bs=(k,x,K)=>k==="call"?Math.max(x-K,0):Math.max(K-x,0),fxOf=t=>t.fx,marginPS=()=>99;return {units,riskPS}')({cfg:{}});
+ const ic={S0:64,fx:1,stake:95,contracts:1,legs:[{kind:'put',side:-1,K:62,prem:.07},{kind:'put',side:1,K:61,prem:.02},{kind:'call',side:-1,K:66,prem:0},{kind:'call',side:1,K:67,prem:0}]};
+ ok(f.units(ic)===100,'1 contract = 100 units');ok(Math.abs(f.riskPS(ic)-0.95)<1e-9,'condor risk = width - credit');
+ ok(f.riskPS({S0:64,legs:[{kind:'call',side:-1,K:66,prem:1}]})===Infinity,'naked call has open risk');}
