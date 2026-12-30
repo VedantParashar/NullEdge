@@ -49,6 +49,8 @@ const v=bs('call',142,145,yrsAt('2027-01-15'),ivN(o1.legs[0],o1));if(mErr||Math.
 // short-term expiries (run relative to the real today)
 console.log('shortExp', today(), shortExp('SPY',0), shortExp('SPY',5), shortExp('NVDA',0), shortExp('NVDA',5), shortExp('NVDA',7));
 for(const [tk,d] of [['SPY',0],['SPY',6],['NVDA',0],['NVDA',3],['NVDA',7]]){const e=shortExp(tk,d);if(e<today()||e>addDays(d+4)||!tradingDay(e))throw new Error('bad expiry '+tk+d+e)}
+// Opus Short-term: up to 21 days, a Friday (or a daily-expiry ETF day) never past the limit
+for(const [tk,d] of [['NVDA',10],['NVDA',14],['NVDA',21],['SPY',14],['SPY',21]]){const e=shortExp(tk,d,21);if(e<today()||e>addDays(21)||!tradingDay(e)||(tk==='NVDA'&&!['Friday','Thursday'].includes(dow(e))))throw new Error('bad 21-day expiry '+tk+d+e)}
 // confidence scorecard + weekly facts
 S.trades.push({id:'cb1',src:'c:opus',ticker:'NVDA',S0:140,stake:80,fx:1,opened:addDays(-3),openedAt:Date.now()-3*864e5,claude:{confidence:'high'},legs:[{kind:'stock',side:1,K:0,exp:addDays(200),prem:140,iv:0}]},
  {id:'cb2',src:'c:opus',ticker:'NVDA',S0:150,stake:50,fx:1,opened:addDays(-3),openedAt:Date.now()-3*864e5,claude:{confidence:'low'},legs:[{kind:'stock',side:1,K:0,exp:addDays(200),prem:150,iv:0}]});
